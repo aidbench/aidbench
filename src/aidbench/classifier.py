@@ -1,8 +1,9 @@
 """A detector that is a sequence classifier on the HF hub, run as its authors do: their text
-cleanup if any, maximum length, precision, temperature and cut."""
+cleanup if any, maximum length, precision, score and cut."""
 
 from abc import abstractmethod
 
+import numpy as np
 import polars as pl
 
 from aidbench.detector import Detector, DetectorMeta
@@ -11,12 +12,13 @@ from aidbench.detector import Detector, DetectorMeta
 class ClassifierMeta(DetectorMeta, frozen=True):
     repo: str
     revision: str
+    subfolder: str | None = None  # of the repo, where the weights and the tokenizer are
     ai_index: int  # the AI class among the logits
     temperature: float  # logits are divided by it
     dtype: str  # of the weights as run
     autocast: str | None  # the forward pass under torch.autocast to this dtype
     max_length: int  # tokens; longer texts are truncated
-    cut: float  # a P(AI) above it says ai
+    cut: float  # a score above it says ai
 
 
 class Classifier(Detector):
@@ -34,16 +36,29 @@ class Classifier(Detector):
         meta = self.meta()
         self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision
+            meta.repo, revision=meta.revision, subfolder=meta.subfolder or ""
         )
         self.model = AutoModelForSequenceClassification.from_pretrained(
-            meta.repo, revision=meta.revision, dtype=getattr(torch, meta.dtype)
+            meta.repo,
+            revision=meta.revision,
+            subfolder=meta.subfolder or "",
+            dtype=getattr(torch, meta.dtype),
         )
         self.model.to(device).eval()
 
     def clean(self, text: str) -> str:
         """The text as the model reads it: as is, unless its authors preprocess it."""
         return text
+
+    def score(self, logits: np.ndarray) -> np.ndarray:
+        """P(AI): the softmax at `ai_index` of the logits over the temperature, the sigmoid of a
+        one-logit head."""
+        meta = self.meta()
+        z = logits / meta.temperature
+        if z.shape[1] == 1:
+            return 1 / (1 + np.exp(-z[:, 0]))
+        e = np.exp(z - z.max(axis=1, keepdims=True))
+        return e[:, meta.ai_index] / e.sum(axis=1)
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
         import torch
@@ -62,12 +77,8 @@ class Classifier(Detector):
             enabled=meta.autocast is not None,
         )
         with torch.inference_mode(), autocast:
-            logits = self.model(**enc).logits.float() / meta.temperature
-        if logits.shape[1] == 1:  # a num_labels=1 head, trained through a sigmoid
-            score = logits[:, 0].sigmoid()
-        else:
-            score = logits.softmax(dim=1)[:, meta.ai_index]
+            logits = self.model(**enc).logits.float().cpu().numpy()
         ai = pl.col("score") > meta.cut
-        return pl.DataFrame({"score": score.cpu().numpy()}).with_columns(
+        return pl.DataFrame({"score": self.score(logits)}).with_columns(
             verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
         )

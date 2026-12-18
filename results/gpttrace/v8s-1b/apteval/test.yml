@@ -1,0 +1,23 @@
+detector: gpttrace
+variant: v8s-1b
+meta:
+  variant: v8s-1b
+  version: 1
+  repo: nakas/gpttrace-v8s-1b
+  revision: ac748e32ca8c90bb8858fadc427757728e27b063
+  reference: https://huggingface.co/nakas/gpttrace-v8s-1b
+  license: CC-BY-SA-4.0
+  batch_size: 64
+  mixed: false
+  subfolder: model
+  ai_index: 1
+  temperature: 1.0
+  dtype: float32
+  autocast: null
+  max_length: 512
+  cut: 9.3
+source: apteval
+split: test
+revision: 798c99ca81b7de709f0784f1c13d8148b64526a0
+rows: 14950
+aidbench: 0.1.0

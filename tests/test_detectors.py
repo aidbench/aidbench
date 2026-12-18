@@ -3,8 +3,8 @@ import pytest
 
 from aidbench.detector import INPUTS, READOUTS, Detector
 
-DETECTORS = [  # one with weights downloads them
-    pytest.param(d, marks=pytest.mark.network) if d.meta().repo else d
+DETECTORS = [  # one with weights is slow: off by default
+    pytest.param(d, marks=pytest.mark.detectors) if d.meta().repo else d
     for name in Detector.bundled()
     for d in Detector.find(name, None)
 ]

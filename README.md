@@ -20,11 +20,20 @@ Bundled detectors:
   - `radar`: RoBERTa-large trained against a paraphraser (Hu et al., NeurIPS 2023);
   - `proselens`: ModernBERT-large (IdeaLens authors);
   - `fakespot`: Mozilla's RoBERTa-base, after its markdown cleanup;
-  - `tabularis`: ModernBERT-base trained on RAID and six more sets.
+  - `tabularis`: ModernBERT-base trained on RAID and six more sets;
+  - `desklib`: DeBERTa-v3-large trained on RAID, a mean-pooling head;
+- sequence classifiers whose score is a logit, not P(AI):
+  - `mage`: Longformer-base (Li et al., ACL 2024), after its own text cleanup;
+  - `gpttrace`: Ettin-1B, the AI-minus-human logit margin;
+- `meld`: Ettin-1B with a prototype head over every token, a text's score the mean of its top
+  tokens'.
 
-Such a detector subclasses `aidbench.classifier.Classifier` and gives its meta (weights,
-temperature, precision, maximum length, cut), plus `clean(text)` when its authors preprocess
-the text.
+A classifier subclasses `aidbench.classifier.Classifier` and gives its meta (weights,
+temperature, precision, maximum length, cut). It overrides `clean(text)` when its authors
+preprocess the text, and `score(logits)` when its score isn't P(AI).
+
+A meta field added later with a default that keeps the old readouts doesn't make stored results
+stale: stamps leave out fields at their default.
 
 ## Run and report
 
@@ -130,7 +139,9 @@ hf upload aidbench/data ../aidbench-data . --repo-type dataset   # needs write a
 ```
 
 then pin the new commit in the source's snapshot. `pytest -m network` checks that every pinned
-snapshot equals a fresh build, so a forgotten upload or a wrong sha fails there.
+snapshot equals a fresh build, so a forgotten upload or a wrong sha fails there. Plain `pytest`
+skips the bundled detectors with weights; `pytest -m detectors` loads each on CPU and scores two
+rows.
 
 ## License
 

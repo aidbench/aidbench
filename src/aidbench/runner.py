@@ -69,7 +69,8 @@ class Runner:
         return Stamp(
             detector=self.detector.name(),
             variant=meta.variant,
-            meta=meta.model_dump(mode="json"),
+            # a field added with a default that keeps the old readouts leaves stamps current
+            meta=meta.model_dump(mode="json", exclude_defaults=True),
             source=source.meta().name,
             split=split,
             revision=snapshot.revision if snapshot else None,
