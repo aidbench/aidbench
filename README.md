@@ -8,7 +8,9 @@ pip install aidbench               # sources, tasks, runner, report
 pip install "aidbench[detectors]"  # plus the bundled open detectors
 ```
 
-Bundled detectors: `zippy`, ZipPy's LZMA compression score (CPU only, no model).
+Bundled detectors, both CPU only with no model:
+- `zippy`: ZipPy's LZMA compression score;
+- `slopscore`: EQ-Bench's slop-score (overused words and trigrams, "not X, but Y" patterns).
 
 ## Run and report
 
