@@ -5,15 +5,18 @@ from pathlib import Path
 
 import polars as pl
 import yaml
+from huggingface_hub import HfApi, snapshot_download
 from pydantic import BaseModel, JsonValue
 
 from aidbench.errors import AidbError
+
+RESULTS_REPO = "aidbench/results"  # the official results, the latest per split
 
 
 class Stamp(BaseModel, frozen=True):
     detector: str
     variant: str
-    meta: dict[str, JsonValue]  # the detector's meta, its implementation `version` included
+    meta: dict[str, JsonValue]  # the detector's meta; only its `version` is checked
     source: str
     split: str
     revision: str | None  # the aidbench/data revision, null for a source built locally
@@ -25,14 +28,17 @@ class Stamp(BaseModel, frozen=True):
 
     def stale(self, fresh: Stamp) -> str | None:
         """Why readouts stamped `self` don't hold for `fresh`; None when they do."""
-        if self.meta != fresh.meta:
-            old, new = self.meta.get("version"), fresh.meta.get("version")
-            return f"meta changed (version {old} → {new})" if old != new else "meta changed"
+        if self.version != fresh.version:
+            return f"version changed ({self.version} → {fresh.version})"
         if self.revision != fresh.revision:
             return f"data revision changed ({self.revision} → {fresh.revision})"
         if self.rows != fresh.rows:
             return f"data changed ({self.rows:,} → {fresh.rows:,} rows)"
         return None
+
+    @property
+    def version(self) -> JsonValue:
+        return self.meta.get("version")
 
     @staticmethod
     def load(path: Path) -> Stamp:
@@ -62,3 +68,10 @@ class Readouts(BaseModel, frozen=True, arbitrary_types_allowed=True):
         if not folder.is_dir():
             raise AidbError(f"no results folder {str(folder)!r}")
         return [Readouts.load(path) for path in sorted(folder.rglob("*.yml"))]
+
+    @staticmethod
+    def fetch(revision: str | None) -> tuple[Path, str]:
+        """`RESULTS_REPO` at a revision, the latest when None: its local folder and commit sha."""
+        sha = HfApi().dataset_info(RESULTS_REPO, revision=revision).sha
+        assert sha is not None
+        return Path(snapshot_download(RESULTS_REPO, repo_type="dataset", revision=sha)), sha

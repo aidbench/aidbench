@@ -19,11 +19,11 @@ from aidbench.catalog import Catalog
 from aidbench.detector import Detector
 from aidbench.errors import AidbError
 from aidbench.report import Report
-from aidbench.results import Readouts
+from aidbench.results import RESULTS_REPO, Readouts
 from aidbench.runner import Runner
 from aidbench.schema import Schema
 
-RESULTS = Path("results")  # the official results: commit them, open a pull request
+RESULTS = Path("results")  # a local cache of runs; the official results are in RESULTS_REPO
 DATA_REPO = "aidbench/data"  # where the bundled sources publish their snapshots
 app = typer.Typer(
     no_args_is_help=True,
@@ -167,8 +167,9 @@ def run(
     catalog = Catalog(sources or [])
     state = PartialState()
     readouts = []
+    detectors = Detector.find(detector, variant)
     try:
-        for found in Detector.find(detector, variant):
+        for found in detectors:
             readouts += Runner(found, catalog, state, results, rescore).run(task)
     finally:
         state.destroy_process_group()
@@ -178,6 +179,10 @@ def run(
     reporter = Report(catalog)
     reporter.show(reporter.results(readouts, task), console)
     console.print(f"all results: aidb report {results}", soft_wrap=True)
+    name = detectors[0].name()
+    if name in Detector.bundled():
+        upload = f"hf upload {RESULTS_REPO} {results / name} {name} --repo-type dataset"
+        console.print(f"to publish: {upload}", soft_wrap=True)
 
 
 @app.command()
@@ -185,8 +190,14 @@ def report(
     folders: Annotated[
         list[Path] | None,
         typer.Argument(
-            metavar="[DIR]...", help="the results folder, or a detector or variant folder in it"
+            metavar="[DIR]...",
+            help=f"a local results folder, or a detector or variant folder in it; {RESULTS_REPO} "
+            "when left out",
         ),
+    ] = None,
+    revision: Annotated[
+        str | None,
+        typer.Option(metavar="SHA", help=f"the commit of {RESULTS_REPO}; the latest when left out"),
     ] = None,
     sources: Sources = None,
     format: Annotated[
@@ -199,7 +210,13 @@ def report(
 ) -> None:
     """Show results, a table per task."""
     reporter = Report(Catalog(sources or []))
-    readouts = [found for folder in folders or [RESULTS] for found in Readouts.scan(folder)]
+    if folders and revision:
+        raise AidbError(f"--revision is a commit of {RESULTS_REPO}, not of local folders")
+    origin = None
+    if not folders:
+        folder, sha = Readouts.fetch(revision)
+        folders, origin = [folder], f"results: {RESULTS_REPO}@{sha[:7]}"
+    readouts = [found for folder in folders for found in Readouts.scan(folder)]
     results = reporter.results(readouts, None)
     if results.is_empty():
         raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
@@ -207,6 +224,8 @@ def report(
         typer.echo(reporter.markdown(results))
     else:
         reporter.show(results, Console(highlight=False))
+    if origin is not None:
+        typer.echo(f"\n{origin}")
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "report.json").write_text(json.dumps(results.to_dicts(), indent=1) + "\n")

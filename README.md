@@ -48,9 +48,6 @@ A detector's folder has the LICENSE of its code: Apache-2.0, unless it vendors i
 code, which keeps theirs (`paratrace` and `mesmer` are CC BY-NC-SA 4.0). `anagram/runtime` is its
 authors' inference code, unchanged; it states no license.
 
-A meta field added later with a default that keeps the old readouts doesn't make stored results
-stale: stamps leave out fields at their default.
-
 ## Run and report
 
 `aidb list` shows the sources, tasks and detectors. A run scores the splits of its tasks and
@@ -81,7 +78,8 @@ metric, its first column; in every other column the best three are in bold.
 - `f1`: macro-F1 of the three-way verdict (human, mixed, ai) against human, edited, generated;
   only for a detector whose meta has `mixed=True`, a dash for a binary one.
 
-`aidb report` puts every result side by side, or those of the folders it is given;
+`aidb report` renders the leaderboard: every result of the HF dataset `aidbench/results`, side by
+side (`--revision <sha>` for a past commit), or those of the local folders it is given;
 `--format markdown` prints the tables for a pull request or a README.
 
 A run uses the first GPU, or the CPU when there is none (`ACCELERATE_USE_CPU=1` forces it). On
@@ -94,17 +92,31 @@ accelerate launch --num_processes 2 -m aidbench run --detector desklib -t wasita
 
 ## Results
 
-A run writes the readouts of each split it scores into `results/`, the official results:
+A run writes the readouts of each split it scores into `results/`, a local cache:
 
 ```
 results/slopscore/base/wasitai/test.parquet   # sample_id, score, verdict, amount
 results/slopscore/base/wasitai/test.yml       # the detector's meta, the data revision, rows
 ```
 
-The next run reuses them while they are current: same detector meta and same data (revision and
-row count). Otherwise it scores the split again and overwrites it; `--rescore` forces that. A
-change that alters the readouts must bump the detector's `version`. To get on the leaderboard,
-commit your `results/<detector>/<variant>` folder and open a pull request.
+The next run reuses them while they are current: same detector `version` and same data (revision
+and row count). Otherwise it scores the split again and overwrites it; `--rescore` forces that.
+Nothing but `version` is checked of the detector: a change that alters the readouts must bump it.
+
+The official results are the HF dataset `aidbench/results`, in the same layout, the latest per
+split; its history keeps the older ones. A leaderboard is reproduced by an aidbench commit and a
+commit of `aidbench/results`, which `aidb report` prints under its tables. `aidb report` shows a
+result scored by another `version` than the code's flagged with †, and skips one scored on other
+data than the source pins.
+
+Maintainers publish a bundled detector's results after a run (needs write access):
+
+```
+hf upload aidbench/results results/slopscore slopscore --repo-type dataset
+```
+
+and add the run's config (`<detector>-<variant>`) and split (the source) to the `aidbench/results`
+card.
 
 ## Your own detector
 

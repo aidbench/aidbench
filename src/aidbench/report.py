@@ -10,13 +10,16 @@ from rich.table import Table
 from rich.text import Text
 
 from aidbench.catalog import Catalog
-from aidbench.detector import DetectorMeta
+from aidbench.detector import Detector, DetectorMeta
+from aidbench.errors import AidbError
 from aidbench.results import Readouts
 from aidbench.task import RESULTS, SCOPE
 
 MISSING = "—"
 ALL = "all"
 TOP = 3  # cells in bold per column
+STALE = "†"  # marks a variant scored by another version than the code's
+FOOTNOTE = f"{STALE} scored by another version of the detector than the code's; rerun it"
 log = logging.getLogger(__name__)
 
 
@@ -25,8 +28,8 @@ class Report:
         self.catalog = catalog
 
     def results(self, readouts: list[Readouts], tasks: list[str] | None) -> pl.DataFrame:
-        """`task`, `detector`, `variant` and `RESULTS`, a row per metric and scope: of `tasks`,
-        or of every task with readouts when None."""
+        """`task`, `detector`, `variant`, `stale` and `RESULTS`, a row per metric and scope: of
+        `tasks`, or of every task with readouts when None."""
         runs: dict[tuple[str, str], dict[tuple[str, str], Readouts]] = {}
         for found in readouts:
             s = found.stamp
@@ -35,6 +38,10 @@ class Report:
         parts = []
         for (detector, variant), splits in runs.items():
             label = f"{detector} {variant}"
+            current = Report.version(detector, variant)
+            if current is None:
+                log.warning(f"{label}: no such detector variant in the code; skipped")
+                continue
             metas = {json.dumps(r.stamp.meta, sort_keys=True) for r in splits.values()}
             if len(metas) > 1:
                 log.warning(f"{label}: splits scored with {len(metas)} different metas, rerun them")
@@ -65,11 +72,22 @@ class Report:
                 meta = DetectorMeta.model_validate(stamp.meta)
                 results = task.evaluate(rows[key], splits[key].frame, meta)
                 labels = {"task": name, "detector": detector, "variant": variant}
+                flag = pl.lit(stamp.version != current).alias("stale")
                 parts.append(
-                    results.select(*[pl.lit(v).alias(k) for k, v in labels.items()], *RESULTS)
+                    results.select(*[pl.lit(v).alias(k) for k, v in labels.items()], flag, *RESULTS)
                 )
-        schema = pl.Schema({"task": pl.String, "detector": pl.String, "variant": pl.String})
+        schema = pl.Schema(
+            {"task": pl.String, "detector": pl.String, "variant": pl.String, "stale": pl.Boolean}
+        )
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
+
+    @staticmethod
+    def version(detector: str, variant: str) -> int | None:
+        """The code's version of a detector variant; None when the code has no such variant."""
+        try:
+            return Detector.find(detector, variant)[0].meta().version
+        except AidbError:
+            return None
 
     def markdown(self, results: pl.DataFrame) -> str:
         """A section per task: its title and its board, the top cells in bold."""
@@ -80,11 +98,13 @@ class Report:
                 ["detector", "variant", *[key for _, _, key in heads]],
                 ["---", "---", *["---:"] * len(heads)],
             ]
-            for detector, variant, *row in board.rows():
+            for detector, variant, stale, *row in board.rows():
                 texts = [Report.cell(c) for c in row]
-                lines.append([detector, variant, *[f"**{t}**" if top else t for t, top in texts]])
+                marked = [f"**{t}**" if top else t for t, top in texts]
+                lines.append([detector, Report.variant(variant, stale), *marked])
             table = "\n".join(f"| {' | '.join(line)} |" for line in lines)
-            sections.append(f"## {task}\n\n{self.title(task, cells)}\n\n{table}")
+            note = f"\n\n{FOOTNOTE}" if board["stale"].any() else ""
+            sections.append(f"## {task}\n\n{self.title(task, cells)}\n\n{table}{note}")
         return "\n\n".join(sections)
 
     def show(self, results: pl.DataFrame, console: Console) -> None:
@@ -100,12 +120,14 @@ class Report:
                 label = Text(f"{'' if metric == previous else metric}\n{scope.replace(ALL, '')}")
                 table.add_column(label, justify="right", no_wrap=True)
                 previous = metric
-            for detector, variant, *row in board.rows():
+            for detector, variant, stale, *row in board.rows():
                 texts = [Report.cell(c) for c in row]
                 styled = [Text(t, style="bold" if top else "") for t, top in texts]
-                table.add_row(detector, variant, *styled)
+                table.add_row(detector, Report.variant(variant, stale), *styled)
             console.print(Text(self.title(task, cells), style="bold"))
             console.print(table)
+            if board["stale"].any():
+                console.print(FOOTNOTE)
 
     def title(self, task: str, cells: pl.DataFrame) -> str:
         """The task, its split and its rows per class."""
@@ -146,8 +168,10 @@ class Report:
             .with_columns(
                 cell=pl.struct("value", top=(best.over("key") <= TOP) & (pl.col("metric") != lead))
             )
-            .pivot(on="key", index=["detector", "variant"], values="cell", maintain_order=True)
-            .select("detector", "variant", *[key for _, _, key in heads])
+            .pivot(
+                on="key", index=["detector", "variant", "stale"], values="cell", maintain_order=True
+            )
+            .select("detector", "variant", "stale", *[key for _, _, key in heads])
         )
         for metric, scope, key in heads:
             if metric == lead:  # the lead has one scope
@@ -157,6 +181,10 @@ class Report:
                     nulls_last=True,
                 )
         return heads, board
+
+    @staticmethod
+    def variant(variant: str, stale: bool) -> str:
+        return f"{variant}{STALE}" if stale else variant
 
     @staticmethod
     def cell(cell: dict | None) -> tuple[str, bool]:

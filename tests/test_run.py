@@ -12,6 +12,8 @@ from typer.testing import CliRunner
 
 from aidbench.catalog import Catalog
 from aidbench.cli import app
+from aidbench.detector import Detector
+from aidbench.results import Readouts
 
 SOURCES = ["--sources", "fakes.toy"]
 
@@ -23,6 +25,7 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> Path:
     result = CliRunner().invoke(app, [*run, *SOURCES, "--results", str(root)])
     assert result.exit_code == 0, result.output
     assert f"all results: aidb report {root}" in result.output
+    assert "to publish" not in result.output  # not a bundled detector
     return root
 
 
@@ -156,8 +159,8 @@ def test_results_layout(tmp_path: Path) -> None:
     [
         ({}, [], "current, reusing 7 readouts"),
         ({}, ["--rescore"], "--rescore, scoring"),
-        ({"meta": {"version": 0}}, [], "meta changed (version 0 → 1), scoring"),
-        ({"meta": {"batch_size": 3}}, [], "meta changed, scoring"),
+        ({"meta": {"version": 0}}, [], "version changed (0 → 1), scoring"),
+        ({"meta": {"batch_size": 3}}, [], "current, reusing 7 readouts"),  # only version counts
         ({"revision": "abc"}, [], "data revision changed (abc → None), scoring"),
         ({"rows": 3}, [], "data changed (3 → 7 rows), scoring"),
     ],
@@ -177,6 +180,62 @@ def test_reuse(
     assert CliRunner().invoke(app, [*run, *args]).exit_code == 0
     assert f"{path}: {message}" in caplog.messages
     assert any("loading on" in m for m in caplog.messages) == message.endswith("scoring")
+
+
+def test_publish_hint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(Detector, "bundled", staticmethod(lambda: ["fakes.oracle"]))
+    result = CliRunner().invoke(app, [*RUN, "--results", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    upload = f"hf upload aidbench/results {tmp_path / 'fakes.oracle'} fakes.oracle"
+    assert f"to publish: {upload} --repo-type dataset" in result.output
+
+
+def edit_stamp(root: Path, **fields: object) -> None:
+    path = root / "fakes.oracle/right/toy/extra.yml"
+    stamp = yaml.safe_load(path.read_text())
+    stamp["meta"]["version"] = fields.pop("version", stamp["meta"]["version"])
+    path.write_text(yaml.safe_dump(stamp | fields))
+
+
+def test_report_stale(tmp_path: Path) -> None:
+    """A result of another version is shown, flagged."""
+    assert CliRunner().invoke(app, [*RUN, "--results", str(tmp_path)]).exit_code == 0
+    edit_stamp(tmp_path, version=0)
+    out = tmp_path / "out"
+    args = ["report", str(tmp_path), *SOURCES, "--format", "markdown", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "| fakes.oracle | right† | 1.000 |" in result.output
+    assert "† scored by another version of the detector" in result.output
+    rows = json.loads((out / "report.json").read_text())
+    assert rows and all(r["stale"] for r in rows)
+
+
+def test_report_current(results: Path) -> None:
+    args = ["report", str(results), *SOURCES, "--format", "markdown"]
+    result = CliRunner().invoke(app, args)
+    assert "†" not in result.output
+
+
+def test_report_unknown(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """A result of a detector the code doesn't have is skipped."""
+    assert CliRunner().invoke(app, [*RUN, "--results", str(tmp_path)]).exit_code == 0
+    edit_stamp(tmp_path, variant="gone")
+    result = CliRunner().invoke(app, ["report", str(tmp_path), *SOURCES])
+    assert result.exit_code == 1
+    assert "fakes.oracle gone: no such detector variant in the code; skipped" in caplog.messages
+
+
+def test_report_revision_of_folder(results: Path) -> None:
+    result = CliRunner().invoke(app, ["report", str(results), *SOURCES, "--revision", "abc"])
+    assert result.exit_code == 1
+
+
+@pytest.mark.network
+def test_fetch() -> None:
+    folder, sha = Readouts.fetch(None)
+    assert (folder / "README.md").exists() and len(sha) == 40
+    Readouts.scan(folder)
 
 
 def test_launch(results: Path, tmp_path: Path) -> None:
