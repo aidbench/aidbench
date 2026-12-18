@@ -105,8 +105,8 @@ class AptEval(Source):
             Task(
                 name="apteval",
                 split="test",
+                lead=Auroc(),
                 metrics=[
-                    Auroc(),
                     TprAtFpr(fpr=0.05),  # 1% of the 300 humans would be three texts
                     Flagged(),
                     MacroF1(),

@@ -78,6 +78,7 @@ class WasItAi(Source):
             Task(
                 name="wasitai",
                 split="test",
-                metrics=[Auroc(), TprAtFpr(fpr=0.01), Flagged(), MacroF1()],
+                lead=Auroc(),
+                metrics=[TprAtFpr(fpr=0.01), Flagged(), MacroF1()],
             )
         ]

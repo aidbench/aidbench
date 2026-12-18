@@ -33,17 +33,26 @@ def report(results: Path, tmp_path_factory: pytest.TempPathFactory) -> list[dict
 
 @pytest.mark.parametrize("format", ["ascii", "markdown"])
 def test_report_format(results: Path, format: str) -> None:
-    variants = [str(results / "fakes.oracle" / v) for v in ["right", "ai"]]
-    args = ["report", *variants, *SOURCES, "--format", format]
+    args = ["report", str(results), *SOURCES, "--format", format]
     result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
-    lines = [line.replace("|", " ").split() for line in result.output.splitlines()]
-    right = ["fakes.oracle", "right", *["1.000"] * 3, "0.000", *["1.000"] * 3]
-    assert right in [line[:9] for line in lines]
+    lines = [line.replace("|", " ").replace("*", "").split() for line in result.output.splitlines()]
+    toy = [line for line in lines if len(line) == 9 and line[0] == "fakes.oracle"]
+    auroc = [float(line[2]) for line in toy]
+    assert len(toy) == 4 and auroc == sorted(auroc, reverse=True)
+    assert ["fakes.oracle", "right", *["1.000"] * 3, "0.000", *["1.000"] * 3] in toy
     binary = ["fakes.oracle", "ai", "0.500", "0.000", "0.000", *["1.000"] * 3, "—"]  # no f1
-    assert binary in lines
+    assert binary in toy
     assert "toy (toy/test, 4 human, 2 edited, 1 generated)\n" in result.output
     assert "toy-edits (toy/test, 7 rows)\n" in result.output
+
+
+def test_report_bold(results: Path) -> None:
+    """The best three of each column but the lead, ties past the third not."""
+    args = ["report", str(results), *SOURCES, "--format", "markdown"]
+    result = CliRunner().invoke(app, args)
+    assert "| right | 1.000 | **1.000** | **1.000** | **0.000** |" in result.output
+    assert "| ai | 0.500 | 0.000 | 0.000 | **1.000** |" in result.output
 
 
 @pytest.mark.parametrize(

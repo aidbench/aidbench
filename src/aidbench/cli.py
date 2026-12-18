@@ -81,7 +81,7 @@ def list_(
     console.print(table)
     table = listing("task", "split", "metrics")
     for name, (source, task) in catalog.tasks.items():
-        metrics = ", ".join(m.name() for m in task.metrics)
+        metrics = ", ".join(m.name() for m in task.reported())
         table.add_row(name, f"{source.meta().name}/{task.split}", metrics)
     console.print(table)
     table = listing("detector", "variant", "version", "license", "reference")

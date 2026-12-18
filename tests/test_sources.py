@@ -61,5 +61,5 @@ def test_evaluate(name: str) -> None:
         mixed=True,
     )
     results = task.evaluate(rows, readouts, three_way)
-    assert set(results["metric"]) == {metric.name() for metric in task.metrics}
+    assert set(results["metric"]) == {metric.name() for metric in task.reported()}
     assert results["value"].is_between(-1, 1).all()

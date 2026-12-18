@@ -40,14 +40,15 @@ scoring wasitai/test with slopscore base: 100%|██████████| 1
 
 wasitai (wasitai/test, 389 human, 5 edited, 1,167 generated)
 
-                 auroc  tpr@1%fpr             flagged
- detector                  edited  generated    human  edited  generated
- ───────────────────────────────────────────────────────────────────────
- slopscore base  0.669      0.000      0.082    0.023   0.000      0.160
+                     auroc  tpr@1%fpr             flagged
+ detector   variant            edited  generated    human  edited  generated
+ ───────────────────────────────────────────────────────────────────────────
+ slopscore  base     0.669      0.000      0.082    0.023   0.000      0.160
 ```
 
 A row per detector variant, a column per metric; a metric that differs by class has a column
-per class (`cls`: human, edited, generated) under it.
+per class (`cls`: human, edited, generated) under it. The rows are sorted by the task's lead
+metric, its first column; in every other column the best three are in bold.
 
 - `auroc`: the chance an AI row (edited or generated) outscores a human row.
 - `tpr@1%fpr`: the share of AI rows above the cut that flags 1% of the task's humans.

@@ -42,13 +42,14 @@ class Toy(Source):
         )
 
     def tasks(self) -> list[Task]:
-        rates = [Auroc(), TprAtFpr(fpr=0.01), Flagged(), MacroF1()]
+        rates = [TprAtFpr(fpr=0.01), Flagged(), MacroF1()]
         return [
-            Task(name="toy", split="test", metrics=rates),
-            Task(name="toy-extra", split="extra", metrics=rates),
+            Task(name="toy", split="test", lead=Auroc(), metrics=rates),
+            Task(name="toy-extra", split="extra", lead=Auroc(), metrics=rates),
             Task(
                 name="toy-edits",
                 split="test",
-                metrics=[Spearman(readout="amount", target="distance")],
+                lead=Spearman(readout="amount", target="distance"),
+                metrics=[],
             ),
         ]

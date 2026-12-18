@@ -12,10 +12,11 @@ from rich.text import Text
 from aidbench.catalog import Catalog
 from aidbench.detector import DetectorMeta
 from aidbench.results import Readouts
-from aidbench.task import RESULTS
+from aidbench.task import RESULTS, SCOPE
 
 MISSING = "—"
 ALL = "all"
+TOP = 3  # cells in bold per column
 log = logging.getLogger(__name__)
 
 
@@ -71,35 +72,38 @@ class Report:
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
 
     def markdown(self, results: pl.DataFrame) -> str:
-        """A section per task: its title and its table, a row per detector variant and a
-        column per metric and scope."""
+        """A section per task: its title and its board, the top cells in bold."""
         sections = []
         for task, cells in Report.tasks(results):
-            heads, wide = self.wide(task, cells)
+            heads, board = self.board(task, cells)
             lines = [
-                ["detector", *[Report.column(metric, scope) for metric, scope in heads]],
-                ["---", *["---:"] * len(heads)],
+                ["detector", "variant", *[key for _, _, key in heads]],
+                ["---", "---", *["---:"] * len(heads)],
             ]
-            for run, *values in wide.rows():
-                lines.append([run, *[Report.cell(v) for v in values]])
+            for detector, variant, *row in board.rows():
+                texts = [Report.cell(c) for c in row]
+                lines.append([detector, variant, *[f"**{t}**" if top else t for t, top in texts]])
             table = "\n".join(f"| {' | '.join(line)} |" for line in lines)
             sections.append(f"## {task}\n\n{self.title(task, cells)}\n\n{table}")
         return "\n\n".join(sections)
 
     def show(self, results: pl.DataFrame, console: Console) -> None:
-        """A terminal table per task, a row per detector variant, a column per metric and
-        scope with the metric named over its first scope."""
+        """A terminal table per task, its board with the metric named over its first scope
+        and the top cells in bold."""
         for task, cells in Report.tasks(results):
-            heads, wide = self.wide(task, cells)
+            heads, board = self.board(task, cells)
             table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
-            table.add_column("detector")  # a narrow terminal wraps it, never the metrics
+            table.add_column("detector", no_wrap=True)
+            table.add_column("variant", no_wrap=True)
             previous = None
-            for metric, scope in heads:
+            for metric, scope, _ in heads:
                 label = Text(f"{'' if metric == previous else metric}\n{scope.replace(ALL, '')}")
                 table.add_column(label, justify="right", no_wrap=True)
                 previous = metric
-            for run, *values in wide.rows():
-                table.add_row(Text(run), *[Report.cell(v) for v in values])
+            for detector, variant, *row in board.rows():
+                texts = [Report.cell(c) for c in row]
+                styled = [Text(t, style="bold" if top else "") for t, top in texts]
+                table.add_row(detector, variant, *styled)
             console.print(Text(self.title(task, cells), style="bold"))
             console.print(table)
 
@@ -116,26 +120,45 @@ class Report:
         by_task = results.partition_by("task", as_dict=True, maintain_order=True)
         return [(task, cells) for (task,), cells in by_task.items()]
 
-    def wide(self, task: str, cells: pl.DataFrame) -> tuple[list[tuple[str, str]], pl.DataFrame]:
-        """A task's results as `run` (the detector variant) and a column per metric and scope,
-        the metrics in the task's order; those columns' (metric, scope)."""
-        order = [metric.name() for metric in self.catalog.task(task)[1].metrics]
-        cells = cells.with_columns(
-            run=pl.format("{} {}", "detector", "variant"),
-            column=pl.when(pl.col("scope") == ALL)
-            .then("metric")
-            .otherwise(pl.format("{}: {}", "metric", "scope")),
-            rank=pl.col("metric").replace_strict(order, range(len(order))),
+    def board(
+        self, task: str, cells: pl.DataFrame
+    ) -> tuple[list[tuple[str, str, str]], pl.DataFrame]:
+        """A task's results as `detector`, `variant` and a `{value, top}` per metric and scope,
+        sorted by the lead; the (metric, scope, key) of those columns, in the task's order.
+        `top`: among the best `TOP` of its column, never in the lead's."""
+        found = self.catalog.task(task)[1]
+        metrics = {metric.name(): metric for metric in found.reported()}
+        lead = found.lead.name()
+        scopes = SCOPE.categories.to_list()
+        pairs = sorted(
+            cells.select("metric", "scope").unique().iter_rows(),
+            key=lambda pair: (list(metrics).index(pair[0]), scopes.index(pair[1])),
         )
-        heads = cells.select("metric", "scope", "column", "rank").unique().sort("rank", "scope")
-        values = cells.pivot(on="column", index="run", values="value", maintain_order=True)
-        wide = values.select("run", *heads["column"])
-        return [(m, str(s)) for m, s in heads.select("metric", "scope").iter_rows()], wide
+        heads = [(m, s, m if s == ALL else f"{m}: {s}") for m, s in pairs]
+        signs = pl.DataFrame(
+            [(m, s, k, 1 if metrics[m].higher(s) else -1) for m, s, k in heads],
+            schema={"metric": pl.String, "scope": SCOPE, "key": pl.String, "sign": pl.Int8},
+            orient="row",
+        )
+        best = (pl.col("value").round(3) * pl.col("sign")).rank("max", descending=True)
+        board = (
+            cells.join(signs, on=["metric", "scope"])
+            .with_columns(
+                cell=pl.struct("value", top=(best.over("key") <= TOP) & (pl.col("metric") != lead))
+            )
+            .pivot(on="key", index=["detector", "variant"], values="cell", maintain_order=True)
+            .select("detector", "variant", *[key for _, _, key in heads])
+            .sort(
+                pl.col(lead).struct.field("value"),
+                descending=metrics[lead].higher(ALL),
+                nulls_last=True,
+            )
+        )
+        return heads, board
 
     @staticmethod
-    def column(metric: str, scope: str) -> str:
-        return metric if scope == ALL else f"{metric}: {scope}"
-
-    @staticmethod
-    def cell(value: float | None) -> str:
-        return MISSING if value is None else f"{value:.3f}"
+    def cell(cell: dict | None) -> tuple[str, bool]:
+        """A board cell's text, and whether it is in its column's top."""
+        if cell is None:
+            return MISSING, False
+        return f"{cell['value']:.3f}", cell["top"]
