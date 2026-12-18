@@ -22,15 +22,31 @@ Bundled detectors:
   - `fakespot`: Mozilla's RoBERTa-base, after its markdown cleanup;
   - `tabularis`: ModernBERT-base trained on RAID and six more sets;
   - `desklib`: DeBERTa-v3-large trained on RAID, a mean-pooling head;
-- sequence classifiers whose score is a logit, not P(AI):
+- sequence classifiers with a score of their own, not P(AI):
   - `mage`: Longformer-base (Li et al., ACL 2024), after its own text cleanup;
   - `gpttrace`: Ettin-1B, the AI-minus-human logit margin;
+  - `editlens`: RoBERTa-large and a QLoRA adapter on Llama-3.2-3B (Pangram, ICLR 2026), the
+    expected bucket of AI editing as score and amount, no verdict;
+  - `paratrace`: Qwen3-4B over overlapping windows, the expected AI share as score and amount;
+  - `voi`: voi-slop-detect 4B and 380M (Voight-Kampff Labs, public older releases), the
+    fraction of words a model changed as score and amount, a three-way verdict from its bands;
 - `meld`: Ettin-1B with a prototype head over every token, a text's score the mean of its top
-  tokens'.
+  tokens';
+- `mesmer`: Qwen3.5 4B and 9B with a document head, a three-way verdict (AI-edited is mixed);
+- token labellers, each giving `amount`, the share of AI characters:
+  - `aidetector`: AI Detector 0.8B, Qwen3.5-0.8B over the text twice, AI at 60% AI characters;
+  - `smaug`: Smaug E4B (Abacus.AI), Gemma 4 E4B with token and window heads, a three-way verdict;
+  - `anagram`: Anagram 0.4B and 0.8B (Sun, Finlayson & Min), token labels and a CRF on its
+    authors' own preprocessing, a three-way verdict.
 
 A classifier subclasses `aidbench.classifier.Classifier` and gives its meta (weights,
-temperature, precision, maximum length, cut). It overrides `clean(text)` when its authors
-preprocess the text, and `score(logits)` when its score isn't P(AI).
+temperature, precision, maximum length, cut, or None when its authors ship no verdict). It
+overrides `clean(text)` when its authors preprocess the text, and `score(logits)` when its score
+isn't P(AI).
+
+A detector's folder has the LICENSE of its code: Apache-2.0, unless it vendors its authors'
+code, which keeps theirs (`paratrace` and `mesmer` are CC BY-NC-SA 4.0). `anagram/runtime` is its
+authors' inference code, unchanged; it states no license.
 
 A meta field added later with a default that keeps the old readouts doesn't make stored results
 stale: stamps leave out fields at their default.

@@ -19,8 +19,8 @@ SOURCES = ["--sources", "fakes.toy"]
 @pytest.fixture(scope="module")
 def results(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("results")
-    run = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", *SOURCES]
-    result = CliRunner().invoke(app, [*run, "--results", str(root)])
+    run = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", "-t", "toy-ai"]
+    result = CliRunner().invoke(app, [*run, *SOURCES, "--results", str(root)])
     assert result.exit_code == 0, result.output
     assert f"all results: aidb report {root}" in result.output
     return root
@@ -58,6 +58,18 @@ def test_report_bold(results: Path) -> None:
     assert "| ai | 0.500 | 0.000 | 0.000 | **1.000** |" in result.output
 
 
+def test_report_lead_scope(results: Path) -> None:
+    """A lead in one class scope sorts its board."""
+    args = ["report", str(results), *SOURCES, "--format", "markdown"]
+    result = CliRunner().invoke(app, args)
+    section = result.output.split("## toy-ai\n")[1].split("##")[0]
+    assert "toy-ai (toy/test, 1 generated)" in section
+    assert "| detector | variant | flagged: generated | bypass |" in section
+    rows = [line.split("|")[2:4] for line in section.splitlines() if line.startswith("| fakes")]
+    assert [variant.strip() for variant, _ in rows][-1] == "human"
+    assert [flagged.strip() for _, flagged in rows] == ["1.000", "1.000", "0.000"]
+
+
 @pytest.mark.parametrize(
     ("variant", "task", "scope", "metric", "expected"),
     [
@@ -80,6 +92,16 @@ def test_report_bold(results: Path) -> None:
         ("noverdict", "toy", "all", "f1", None),
         ("right", "toy-edits", "all", "spearman_amount", 1.0),
         ("noverdict", "toy-edits", "all", "spearman_amount", None),
+        ("right", "toy-edits", "all", "1-gap", 1.0),
+        ("human", "toy-edits", "all", "1-gap", 0.75),
+        ("ai", "toy-edits", "all", "1-gap", 0.25),
+        ("noverdict", "toy-edits", "all", "1-gap", None),
+        ("right", "toy-ai", "generated", "flagged", 1.0),
+        ("human", "toy-ai", "generated", "flagged", 0.0),
+        ("noverdict", "toy-ai", "generated", "flagged", None),
+        ("right", "toy-ai", "all", "bypass", 0.0),
+        ("human", "toy-ai", "all", "bypass", 1.0),
+        ("noverdict", "toy-ai", "all", "bypass", None),
     ],
 )
 def test_results(

@@ -1,0 +1,18 @@
+detector: anagram
+variant: 0.8b
+meta:
+  variant: 0.8b
+  version: 1
+  repo: cal-data-audit/anagram-detector
+  revision: 6d06a7d82b291b8aea67d1bafd844981b0945857
+  reference: https://huggingface.co/cal-data-audit/anagram-detector
+  license: none stated
+  batch_size: 64
+  mixed: true
+  max_length: 131072
+  window_batch: 32
+source: wasitai
+split: test
+revision: 5ee5042b5aa79fdfd8a8681d69300f0b70d34749
+rows: 1561
+aidbench: 0.1.0

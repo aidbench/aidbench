@@ -24,7 +24,7 @@ class ClassifierMeta(DetectorMeta, frozen=True):
     dtype: str  # of the weights as run
     autocast: str | None  # the forward pass under torch.autocast to this dtype
     max_length: int  # tokens; longer texts are truncated
-    cut: float  # a score above it says ai
+    cut: float | None  # a score above it says ai; None: its authors ship no verdict
 
 
 class Classifier(Detector):
@@ -75,7 +75,8 @@ class Classifier(Detector):
         )
         with torch.inference_mode(), autocast:
             logits = self.model(**enc).logits.float().cpu().numpy()
+        out = pl.DataFrame({"score": self.score(logits)})
+        if meta.cut is None:
+            return out
         ai = pl.col("score") > meta.cut
-        return pl.DataFrame({"score": self.score(logits)}).with_columns(
-            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
-        )
+        return out.with_columns(verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human")))

@@ -13,7 +13,7 @@ RESULTS = pl.Schema({"scope": SCOPE, "metric": pl.String, "n": pl.Int64, "value"
 class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
     name: str
     split: str
-    lead: Metric  # sorts the board: one value per detector, scope `all`
+    lead: Metric  # sorts the board: one value per detector, in one scope
     metrics: list[Metric]  # the board's other columns
     where: pl.Expr = pl.lit(True)  # the rows of the split on the task
 
@@ -41,6 +41,6 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
         ]
         results = pl.concat(parts).drop_nulls("value")
         scopes = results.filter(pl.col("metric") == self.lead.name())["scope"].to_list()
-        if scopes not in ([], ["all"]):
+        if len(scopes) > 1:
             raise ValueError(f"task {self.name}: lead {self.lead.name()} gives scopes {scopes}")
         return results

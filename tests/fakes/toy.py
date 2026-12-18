@@ -4,7 +4,9 @@ import polars as pl
 from datasets import Dataset
 
 from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.bypass import Bypass
 from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.gap import Gap
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.spearman import Spearman
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
@@ -50,6 +52,13 @@ class Toy(Source):
                 name="toy-edits",
                 split="test",
                 lead=Spearman(readout="amount", target="distance"),
-                metrics=[],
+                metrics=[Gap(target="distance", by=None)],
+            ),
+            Task(
+                name="toy-ai",
+                split="test",
+                lead=Flagged(),
+                metrics=[Bypass()],
+                where=pl.col("cls") == "generated",
             ),
         ]

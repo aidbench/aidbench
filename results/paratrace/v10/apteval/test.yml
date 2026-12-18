@@ -1,0 +1,22 @@
+detector: paratrace
+variant: v10
+meta:
+  variant: v10
+  version: 1
+  repo: empirischtech/paratrace-v10
+  revision: c91e6536285ca3a7cec4b674425ea5167daed46e
+  reference: https://huggingface.co/empirischtech/paratrace-v10
+  license: CC-BY-NC-SA-4.0
+  batch_size: 16
+  mixed: false
+  ai_index: -1
+  temperature: 1.0
+  dtype: bfloat16
+  autocast: null
+  max_length: 512
+  cut: 0.1698
+source: apteval
+split: test
+revision: 798c99ca81b7de709f0784f1c13d8148b64526a0
+rows: 14950
+aidbench: 0.1.0

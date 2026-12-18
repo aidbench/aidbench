@@ -1,0 +1,24 @@
+detector: editlens
+variant: llama-3.2-3b
+meta:
+  variant: llama-3.2-3b
+  version: 1
+  repo: pangram/editlens_Llama-3.2-3B
+  revision: b4a297be1d4c36a2a02c7709ae12f3c6626fae58
+  reference: https://huggingface.co/pangram/editlens_Llama-3.2-3B
+  license: CC-BY-NC-SA-4.0
+  batch_size: 32
+  mixed: false
+  ai_index: -1
+  temperature: 1.0
+  dtype: bfloat16
+  autocast: bfloat16
+  max_length: 1024
+  cut: null
+  base: meta-llama/Llama-3.2-3B
+  base_revision: 13afe5124825b4f3751f836b40dafda64c1ed062
+source: wasitai
+split: test
+revision: 5ee5042b5aa79fdfd8a8681d69300f0b70d34749
+rows: 1561
+aidbench: 0.1.0

@@ -148,12 +148,14 @@ class Report:
             )
             .pivot(on="key", index=["detector", "variant"], values="cell", maintain_order=True)
             .select("detector", "variant", *[key for _, _, key in heads])
-            .sort(
-                pl.col(lead).struct.field("value"),
-                descending=metrics[lead].higher(ALL),
-                nulls_last=True,
-            )
         )
+        for metric, scope, key in heads:
+            if metric == lead:  # the lead has one scope
+                board = board.sort(
+                    pl.col(key).struct.field("value"),
+                    descending=metrics[lead].higher(scope),
+                    nulls_last=True,
+                )
         return heads, board
 
     @staticmethod

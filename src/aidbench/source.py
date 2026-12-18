@@ -2,6 +2,7 @@
 
 import logging
 from abc import ABC, abstractmethod
+from difflib import SequenceMatcher
 from typing import cast
 
 import polars as pl
@@ -73,6 +74,15 @@ class Source(ABC):
         log.info(f"{meta.name}/{split}: building from {meta.upstream}{pinned}")
         rows = cast(pl.DataFrame, self.build(split).to_polars())  # an iterator only when batched
         return Schema.conform(rows, self.columns())
+
+    @staticmethod
+    def word_distance(source: str, text: str) -> float:
+        """The share of words of a rewrite not kept from its `source`."""
+        a, b = source.split(), text.split()
+        same = sum(
+            m.size for m in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks()
+        )
+        return 1.0 - same / max(len(a), len(b), 1)
 
     def check(self, split: str) -> None:
         meta = self.meta()

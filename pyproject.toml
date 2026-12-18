@@ -27,7 +27,14 @@ aidb = "aidbench.cli:main"
 
 [project.optional-dependencies]
 detectors = [
+    "bitsandbytes>=0.50",  # EditLens Llama's 4-bit base
     "clean-text>=0.7",  # MAGE's preprocessing
+    "emoji>=2",  # EditLens's and Mesmer's preprocessing
+    "markdown-it-py>=4",  # Anagram's preprocessing
+    "mwparserfromhell>=0.7",  # Anagram's preprocessing
+    "numba>=0.61",  # Anagram's CRF decoder
+    "peft>=0.21",  # EditLens Llama's adapter
+    "regex>=2026.9",  # Anagram's preprocessing
     "sacremoses>=0.2",  # MAGE's preprocessing
     "thinkst-zippy==0.1.3",
 ]
@@ -58,6 +65,10 @@ addopts = ["-m", "not detectors"]
 [tool.ruff]
 line-length = 100
 target-version = "py314"
+extend-exclude = ["src/aidbench/detectors/anagram/runtime"]  # its authors' code, unchanged
+
+[tool.ty.src]
+exclude = ["src/aidbench/detectors/anagram/runtime"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ANN", "RUF"]

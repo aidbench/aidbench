@@ -1,0 +1,24 @@
+detector: voi
+variant: 4b
+meta:
+  variant: 4b
+  version: 1
+  repo: VoightKampffLabs/voi-slop-detect-4B
+  revision: 2d90d6364b6ea8686479ce8e3bb6237fec064c7d
+  reference: https://huggingface.co/VoightKampffLabs/voi-slop-detect-4B
+  license: Apache-2.0
+  batch_size: 32
+  mixed: true
+  ai_index: 0
+  temperature: 1.0
+  dtype: bfloat16
+  autocast: null
+  max_length: 512
+  cut: null
+  human_max: 0.15
+  generated_min: 0.75
+source: wasitai
+split: test
+revision: 5ee5042b5aa79fdfd8a8681d69300f0b70d34749
+rows: 1561
+aidbench: 0.1.0

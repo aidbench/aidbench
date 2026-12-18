@@ -1,0 +1,119 @@
+"""The EditLens models (Pangram, ICLR 2026), as `scripts/inference.py` of their repo runs them: the
+`clean_text` of `scripts/preprocess.py`, bf16 autocast, the expected bucket of AI editing as the
+score and the amount. The authors ship no verdict."""
+
+import re
+
+import emoji
+import numpy as np
+import polars as pl
+import torch
+from peft import PeftModel
+from torch import nn
+from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
+
+from aidbench.classifier import Classifier, ClassifierMeta
+
+BOILERPLATE = ("Sure", "Here", "Abstract", "Title", "I'm happy to help", "Certainly")
+BUCKETS = 4  # of both heads: 0 is human, the last one AI
+
+
+class EditLens(Classifier):
+    def clean(self, text: str) -> str:
+        text = emoji.demojize(text)
+        if "</think>" in text:
+            text = text.split("</think>")[1].strip()
+        paragraphs = [p for p in text.split("\n") if p.strip()]
+        if len(paragraphs) > 1:  # a chat model's opening line is dropped
+            first = emoji.replace_emoji(re.sub(r"^[^a-zA-Z0-9]*", "", paragraphs[0]), "")
+            if first.startswith(BOILERPLATE):
+                text = "\n".join(paragraphs[1:])
+        return re.sub(r"\s+", " ", text.lower()).strip()
+
+    def score(self, logits: np.ndarray) -> np.ndarray:
+        """The expected bucket, from 0 (human) to 1 (AI)."""
+        e = np.exp(logits - logits.max(axis=1, keepdims=True))
+        return e / e.sum(axis=1, keepdims=True) @ np.arange(BUCKETS) / (BUCKETS - 1)
+
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        return super().predict(rows).with_columns(amount="score")
+
+
+class EditLensRoberta(EditLens):
+    def meta(self) -> ClassifierMeta:
+        return ClassifierMeta(
+            variant="roberta-large",
+            version=1,
+            repo="pangram/editlens_roberta-large",
+            revision="f93e1ace74528cfb48f337ab2fe946fb71a728cb",
+            reference="https://huggingface.co/pangram/editlens_roberta-large",
+            license="CC-BY-NC-SA-4.0",
+            batch_size=64,
+            mixed=False,
+            ai_index=-1,
+            temperature=1.0,
+            dtype="float32",
+            autocast="bfloat16",
+            max_length=512,
+            cut=None,
+        )
+
+
+class AdapterMeta(ClassifierMeta, frozen=True):
+    base: str  # the model the adapter is on
+    base_revision: str
+
+
+class NormedLinear(nn.Module):
+    """The head `scripts/train.py` puts on a causal LM: LayerNorm, then a linear layer."""
+
+    def __init__(self, hidden: int, buckets: int) -> None:
+        super().__init__()
+        self.norm = nn.LayerNorm(hidden)
+        self.linear = nn.Linear(hidden, buckets, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.linear(self.norm(x))
+
+
+class EditLensLlama(EditLens):
+    """The QLoRA adapter on Llama-3.2-3B: the base in 4-bit, the adapter with its head on top."""
+
+    def meta(self) -> AdapterMeta:
+        return AdapterMeta(
+            variant="llama-3.2-3b",
+            version=1,
+            repo="pangram/editlens_Llama-3.2-3B",
+            revision="b4a297be1d4c36a2a02c7709ae12f3c6626fae58",
+            base="meta-llama/Llama-3.2-3B",
+            base_revision="13afe5124825b4f3751f836b40dafda64c1ed062",
+            reference="https://huggingface.co/pangram/editlens_Llama-3.2-3B",
+            license="CC-BY-NC-SA-4.0",
+            batch_size=32,
+            mixed=False,
+            ai_index=-1,
+            temperature=1.0,
+            dtype="bfloat16",
+            autocast="bfloat16",
+            max_length=1024,
+            cut=None,
+        )
+
+    def load(self, device: torch.device) -> None:
+        meta = self.meta()
+        self.device = device
+        self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
+        self.tokenizer.padding_side = "left"  # the head reads the last token
+        model = AutoModelForSequenceClassification.from_pretrained(
+            meta.base,
+            revision=meta.base_revision,
+            num_labels=BUCKETS,
+            dtype=getattr(torch, meta.dtype),
+            quantization_config=BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16
+            ),
+            device_map={"": device},
+        )
+        model.config.pad_token_id = self.tokenizer.pad_token_id
+        model.score = NormedLinear(model.config.hidden_size, BUCKETS).to(device)
+        self.model = PeftModel.from_pretrained(model, meta.repo, revision=meta.revision).eval()
