@@ -1,4 +1,4 @@
-"""A detector: its settings in a pydantic meta, and its readouts for a batch of texts."""
+"""A detector: its settings in a pydantic meta, and its readouts for a batch of rows."""
 
 import importlib
 import inspect
@@ -11,6 +11,14 @@ from pydantic import BaseModel
 import aidbench.detectors
 
 PACKAGE = "aidbench.detectors"
+INPUTS = pl.Schema(  # what a detector sees of a row, never its labels
+    {
+        "source": pl.String,
+        "split": pl.String,
+        "sample_id": pl.String,  # with `source` and `split`, joins to the source's own columns
+        "text": pl.String,
+    }
+)
 READOUTS = pl.Schema(
     {
         "score": pl.Float32,  # ranks texts, higher is more AI
@@ -38,8 +46,8 @@ class Detector(ABC):
         """Loads the model; heavy imports go here, so listing detectors stays cheap."""
 
     @abstractmethod
-    def predict(self, texts: list[str]) -> pl.DataFrame:
-        """`READOUTS` per text, in order; `flag` and `amount` may be left out."""
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        """`READOUTS` per row of `INPUTS`, in order; `flag` and `amount` may be left out."""
 
     def name(self) -> str:
         """Its module: `mesmer` for `aidbench.detectors.mesmer`, the full path for any other."""

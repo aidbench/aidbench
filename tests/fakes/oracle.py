@@ -18,8 +18,8 @@ class Oracle:
     def load(self, device: str) -> None:
         pass
 
-    def predict(self, texts: list[str]) -> pl.DataFrame:
-        return pl.DataFrame([self.readout(*t.split()) for t in texts])
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        return pl.DataFrame([self.readout(*t.split()) for t in rows["text"]])
 
     def readout(self, cls: str, share: str) -> dict[str, float | bool]:
         return {"score": float(share), "flag": cls != "human", "amount": float(share)}

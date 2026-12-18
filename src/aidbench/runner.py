@@ -6,7 +6,7 @@ import polars as pl
 from tqdm import tqdm
 
 from aidbench.catalog import Catalog
-from aidbench.detector import READOUTS, Detector
+from aidbench.detector import INPUTS, READOUTS, Detector
 from aidbench.source import Source
 from aidbench.submission import Submission
 
@@ -40,25 +40,30 @@ class Runner:
 
     def readouts(self, source: Source, split: str) -> pl.DataFrame:
         """`sample_id` and `READOUTS` of a split, scored in length-sorted batches."""
-        rows = source.load(split, self.revision)
-        order = rows["text"].str.len_bytes().arg_sort()
+        name = source.meta().name
+        inputs = (
+            source.load(split, self.revision)
+            .select(source=pl.lit(name), split=pl.lit(split), sample_id="sample_id", text="text")
+            .cast(INPUTS)
+        )
+        order = inputs["text"].str.len_bytes().arg_sort()
         size = self.detector.meta().batch_size
-        desc = f"{self.detector.name()} {self.detector.meta().version} {source.meta().name}/{split}"
+        desc = f"{self.detector.name()} {self.detector.meta().version} {name}/{split}"
         parts = []
-        with tqdm(total=len(rows), desc=desc, unit="text") as bar:
-            for start in range(0, len(rows), size):
-                batch = rows["text"].gather(order[start : start + size]).to_list()
+        with tqdm(total=len(inputs), desc=desc, unit="text") as bar:
+            for start in range(0, len(inputs), size):
+                batch = inputs[order[start : start + size]]
                 parts.append(self.check(self.detector.predict(batch), len(batch)))
                 bar.update(len(batch))
-        scored = pl.concat(parts).insert_column(0, rows["sample_id"].gather(order))
+        scored = pl.concat(parts).insert_column(0, inputs["sample_id"].gather(order))
         return scored.with_columns(row=order).sort("row").drop("row")
 
     def check(self, out: pl.DataFrame, n: int) -> pl.DataFrame:
-        """A `predict` answer for `n` texts as `READOUTS`; `flag` and `amount` may be absent."""
+        """A `predict` answer for `n` rows as `READOUTS`; `flag` and `amount` may be absent."""
         undeclared = [c for c in out.columns if c not in READOUTS]
         if "score" not in out.columns or undeclared or len(out) != n:
             raise ValueError(
-                f"{self.detector.name()}: predict must give a score per text ({n}), "
+                f"{self.detector.name()}: predict must give a score per row ({n}), "
                 f"gave {len(out)} rows of {out.columns}"
             )
         nulls = [pl.lit(None, t).alias(c) for c, t in READOUTS.items() if c not in out.columns]

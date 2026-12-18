@@ -42,8 +42,9 @@ class Mine(Detector):
 
     def load(self, device: str) -> None: ...
 
-    def predict(self, texts: list[str]) -> pl.DataFrame:
-        """`score` per text, higher is more AI; `flag` and `amount` when the model has them."""
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        """`score` per row, higher is more AI; `flag` and `amount` when the model has them.
+        `rows` has `source`, `split`, `sample_id` and `text`, never the labels."""
 ```
 
 ```
