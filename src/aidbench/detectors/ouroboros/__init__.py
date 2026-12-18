@@ -1,0 +1,123 @@
+"""Ouroboros v7 (Jourdelune), an open reimplementation of Pangram 4, as `Predictor.predict` of its
+package labels a text, the path its `run_eval` scores:
+- the raw text's ids without special tokens, every one, in windows of `window_tokens` every
+  `stride_tokens`, the last ending with the text;
+- each window twice in one sequence (Repeat2), right-padded with a mask, through its merged
+  Qwen3-1.7B under bf16 autocast: 15 buckets of the window's AI share and a mixed-authorship
+  probability at the last position, Human / AI-assisted / AI-generated logits on the second copy;
+- per token, the windows' logits and bucket priors averaged, the mixed log-odds centre-weighted;
+- its fitted calibrator, the Potts CRF, a sentence vote and runs merged below
+  `min_segment_tokens` (`prep.py`), then the character share of each class.
+
+`score` and `amount` are its weighted AI fraction, the AI-generated share plus half the
+AI-assisted share, the scalar its `run_eval` ranks texts by. Its verdict is its document label:
+human at a human share of `human_fraction_threshold` or more, ai at an AI-generated share of
+`ai_fraction_threshold` or more, else mixed. Its humanizer head is not read. A text with no
+tokens decodes as in its code: one human segment, so score 0, and mixed when the text is empty
+(its fractions are then all 0)."""
+
+import json
+
+import numpy as np
+import polars as pl
+import torch
+import yaml
+from huggingface_hub import hf_hub_download
+from transformers import AutoTokenizer, PreTrainedTokenizerBase
+
+from aidbench.detector import Detector, DetectorMeta
+from aidbench.detectors.ouroboros.model import OuroborosModel
+from aidbench.detectors.ouroboros.prep import aggregate, postprocess, window_bounds
+
+WINDOWS = 16  # windows per forward pass
+
+
+class OuroborosMeta(DetectorMeta, frozen=True):
+    repo: str
+    revision: str
+    window: int  # tokens of a window
+    stride: int  # tokens between window starts
+
+
+class Ouroboros(Detector):
+    def meta(self) -> OuroborosMeta:
+        return OuroborosMeta(
+            variant="1.7b",
+            version=1,
+            repo="Jour/ouroboros-detector",
+            revision="04e03a11d40d4d330a66162158f42ce217c5f4ce",
+            reference="https://huggingface.co/Jour/ouroboros-detector",
+            license="Apache-2.0",
+            batch_size=16,
+            mixed=True,
+            window=512,
+            stride=256,
+        )
+
+    def load(self, device: torch.device) -> None:
+        meta = self.meta()
+        cfg = yaml.safe_load(
+            open(hf_hub_download(meta.repo, "ouroboros_config.yaml", revision=meta.revision))
+        )
+        if (cfg["data"]["window_tokens"], cfg["data"]["stride_tokens"]) != (
+            meta.window,
+            meta.stride,
+        ):
+            raise ValueError(f"{meta.repo}: its windows are {cfg['data']}")
+        self.post = cfg["postprocess"]
+        path = hf_hub_download(meta.repo, "calibrator.json", revision=meta.revision)
+        self.calibrator = json.loads(open(path).read())
+        if self.calibrator["identity"]:
+            raise ValueError(f"{meta.repo}: its identity calibrator is not built")
+        self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
+            meta.repo, revision=meta.revision
+        )
+        self.pad = self.tokenizer.pad_token_id
+        if self.pad is None:
+            self.pad = self.tokenizer.eos_token_id  # its `load_tokenizer`
+        self.device = device
+        self.model = OuroborosModel.load(meta.repo, meta.revision, device)
+
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        meta = self.meta()
+        texts = rows["text"].to_list()
+        enc = self.tokenizer(
+            texts, add_special_tokens=False, return_offsets_mapping=True, verbose=False
+        )
+        jobs = [
+            (j, lo, hi)
+            for j, ids in enumerate(enc["input_ids"])
+            if ids
+            for lo, hi in window_bounds(len(ids), meta.window, meta.stride)
+        ]
+        windows: list[list] = [[] for _ in texts]
+        for first in range(0, len(jobs), WINDOWS):
+            batch = jobs[first : first + WINDOWS]
+            lengths = torch.tensor([hi - lo for _, lo, hi in batch])
+            ids = torch.full((len(batch), 2 * int(lengths.max())), self.pad, dtype=torch.long)
+            mask = torch.zeros_like(ids)
+            for row, (j, lo, hi) in enumerate(batch):
+                window = torch.tensor(enc["input_ids"][j][lo:hi], dtype=torch.long)
+                n = hi - lo
+                ids[row, :n] = window
+                ids[row, n : 2 * n] = window
+                mask[row, : 2 * n] = 1
+            with torch.inference_mode():
+                segment, mixed, token = self.model(
+                    ids.to(self.device), mask.to(self.device), lengths.to(self.device)
+                )
+            seg = torch.softmax(segment.float(), -1).cpu().numpy()
+            mix = torch.softmax(mixed.float(), -1)[:, 1].cpu().numpy()
+            tok = token.float().cpu().numpy()
+            for row, (j, lo, hi) in enumerate(batch):
+                windows[j].append((lo, hi, seg[row], tok[row, : hi - lo], float(mix[row])))
+        score, verdict = np.zeros(len(texts)), []
+        for j, text in enumerate(texts):
+            offsets = [tuple(o) for o in enc["offset_mapping"][j]]
+            features, mixed_logodds = aggregate(len(offsets), windows[j])
+            f_ai, label = postprocess(
+                features, mixed_logodds, offsets, text, self.calibrator, self.post
+            )
+            score[j] = f_ai
+            verdict.append(label)
+        return pl.DataFrame({"score": score, "verdict": verdict}).with_columns(amount="score")

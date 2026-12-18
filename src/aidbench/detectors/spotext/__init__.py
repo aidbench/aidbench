@@ -1,0 +1,124 @@
+"""Spotext 4B (White Circle Halo competition) as `evaluate_model` of its `spotext_eval.py` scores a
+text, the path of its card's numbers:
+- the raw text's ids without special tokens, every one, in windows of 512 every 256, the last
+  ending with the text;
+- each window twice in one sequence (Repeat2), right-padded with a mask, through its Qwen3-4B in
+  bf16; the second copy's layer-27 and layer-36 states are read;
+- a token's states averaged over the windows that cover it, in bf16 as it keeps them;
+- its locked probe on those states and its token head, blended (Ramp-128) as `prep.py` does.
+
+`score` is that blend, P(AI) + P(AI-assisted) / 2 of the probe for any text of 128 tokens or more;
+ai at `cut` or above (its `>=`), else human. No `amount`: no code of its defines the card's AI
+share. A text with no tokens scores `EMPTY`, as in its code."""
+
+import polars as pl
+import torch
+from huggingface_hub import hf_hub_download
+from transformers import AutoModelForTokenClassification, AutoTokenizer, PreTrainedTokenizerBase
+
+from aidbench.detector import Detector, DetectorMeta
+from aidbench.detectors.spotext.prep import (
+    STRIDE,
+    WIN,
+    document_score,
+    running_mean,
+    scoring_windows,
+)
+
+PROBE = "l27l36-tok-3cls-probe-v8m-l23000.pt"
+LAYER = 26  # the layer whose output is the probe's layer-27 state
+WINDOWS = 32  # windows per forward pass, its default batch
+EMPTY = 0.0  # the score of a text with no tokens
+
+
+class SpotextMeta(DetectorMeta, frozen=True):
+    repo: str
+    revision: str
+    cut: float  # a score at or above it says ai
+
+
+class Spotext(Detector):
+    def meta(self) -> SpotextMeta:
+        return SpotextMeta(
+            variant="4b",
+            version=1,
+            repo="gitcommit90/spotext",
+            revision="16532b1deb617d30040ff1bbdea333784a20d77b",
+            reference="https://huggingface.co/gitcommit90/spotext",
+            license="Apache-2.0",
+            batch_size=32,
+            mixed=False,
+            cut=0.5025,  # its THRESHOLD
+        )
+
+    def load(self, device: torch.device) -> None:
+        meta = self.meta()
+        self.device = device
+        self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
+            meta.repo, revision=meta.revision
+        )
+        path = hf_hub_download(meta.repo, PROBE, revision=meta.revision)
+        # tensors only; its own loader unpickles with weights_only=False
+        probe = torch.load(path, map_location="cpu", weights_only=True)
+        self.probe = {k: probe[k].float().to(device) for k in ("mu", "sd", "W", "b")}
+        model = AutoModelForTokenClassification.from_pretrained(
+            meta.repo, revision=meta.revision, dtype=torch.bfloat16
+        )
+        model.to(device).eval()
+        self.backbone = model.model
+        self.w_head = model.score.weight.detach().float()
+        self.b_head = model.score.bias.detach().float()
+        pad = model.config.pad_token_id
+        self.pad = pad if pad is not None else self.tokenizer.eos_token_id
+        self.hidden = model.config.hidden_size
+        self.captured: list[torch.Tensor] = []
+
+        def capture(_module: torch.nn.Module, _inputs: tuple, out: torch.Tensor | tuple) -> None:
+            self.captured[:] = [out[0] if isinstance(out, tuple) else out]
+
+        self.backbone.layers[LAYER].register_forward_hook(capture)
+
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        ids = [
+            self.tokenizer(t, add_special_tokens=False, verbose=False)["input_ids"]
+            for t in rows["text"]
+        ]
+        states = [
+            torch.zeros(len(r), 2, self.hidden, dtype=torch.bfloat16, device=self.device)
+            for r in ids
+        ]
+        counts = [torch.zeros(len(r), dtype=torch.int16, device=self.device) for r in ids]
+        jobs = [
+            (j, start, row[start:stop])
+            for j, row in enumerate(ids)
+            for start, stop in scoring_windows(len(row), WIN, STRIDE)
+        ]
+        jobs.sort(key=lambda job: len(job[2]))  # its order: a text's windows stay in order
+        for first in range(0, len(jobs), WINDOWS):
+            batch = jobs[first : first + WINDOWS]
+            width = max(len(w) for _, _, w in batch)
+            tokens = torch.full((len(batch), 2 * width), self.pad, dtype=torch.long)
+            mask = torch.zeros_like(tokens)
+            for k, (_, _, w) in enumerate(batch):
+                tokens[k, : 2 * len(w)] = torch.tensor(w + w, dtype=torch.long)
+                mask[k, : 2 * len(w)] = 1
+            with torch.inference_mode():
+                out = self.backbone(
+                    input_ids=tokens.to(self.device), attention_mask=mask.to(self.device)
+                )
+                sel = torch.stack([self.captured[0], out.last_hidden_state], dim=2)
+                for k, (j, start, w) in enumerate(batch):
+                    n = len(w)
+                    span = slice(start, start + n)
+                    running_mean(states[j][span], counts[j][span], sel[k, n : 2 * n])
+        score = []
+        with torch.inference_mode():
+            for h in states:
+                if len(h) == 0:
+                    score.append(EMPTY)
+                    continue
+                score.append(document_score(h.float(), self.w_head, self.b_head, self.probe))
+        ai = pl.col("score") >= self.meta().cut
+        return pl.DataFrame({"score": score}, schema={"score": pl.Float64}).with_columns(
+            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
+        )
