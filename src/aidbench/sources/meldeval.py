@@ -8,7 +8,7 @@ from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "odeveloper/meld-eval"  # an unmodified mirror of anon-review-meld-2026/meld-eval@4c80f0f
@@ -33,7 +33,9 @@ class MeldEval(Source):
             license="CC BY 4.0",
             citation=CITATION,
             splits=["test"],
-            snapshot=None,
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"
+            ),
         )
 
     def columns(self) -> pl.Schema:

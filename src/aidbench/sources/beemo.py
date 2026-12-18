@@ -10,7 +10,7 @@ from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "toloka/beemo"
@@ -36,7 +36,9 @@ class Beemo(Source):
             license="MIT (HF card); prompts and human answers CC BY-NC 4.0",
             citation=CITATION,
             splits=["test"],
-            snapshot=None,
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"
+            ),
         )
 
     def build(self, split: str) -> Dataset:

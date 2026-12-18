@@ -5,7 +5,7 @@ from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.flagged import Flagged
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "jjrussell10/storyscope"
@@ -36,7 +36,9 @@ class StoryScope(Source):
             license="MIT",
             citation=CITATION,
             splits=["test"],
-            snapshot=None,
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"
+            ),
         )
 
     def build(self, split: str) -> Dataset:

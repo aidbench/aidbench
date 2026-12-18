@@ -6,7 +6,7 @@ from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.bypass import Bypass
 from aidbench.metrics.flagged import Flagged
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "HumanizerBench/humanizerbench"
@@ -38,7 +38,9 @@ class HumanizerBench(Source):
             license="CC BY 4.0",
             citation=CITATION,
             splits=["test"],
-            snapshot=None,
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"
+            ),
         )
 
     def columns(self) -> pl.Schema:

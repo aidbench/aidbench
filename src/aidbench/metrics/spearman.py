@@ -4,7 +4,7 @@ from aidbench.metric import Metric
 
 
 class Spearman(Metric, frozen=True):
-    """Spearman's rho of a readout against a source column, over all the task's rows."""
+    """Spearman's rho of a readout against a source column, over the rows that have both."""
 
     readout: str
     target: str
@@ -14,4 +14,5 @@ class Spearman(Metric, frozen=True):
 
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         rho = pl.corr(self.readout, self.target, method="spearman").fill_nan(None)
-        return rows.drop_nulls(self.readout).select(scope=pl.lit("all"), n=pl.len(), value=rho)
+        judged = rows.drop_nulls([self.readout, self.target])
+        return judged.select(scope=pl.lit("all"), n=pl.len(), value=rho)

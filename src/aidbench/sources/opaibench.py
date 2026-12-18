@@ -10,7 +10,7 @@ from aidbench.metrics.gap import Gap
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.spearman import Spearman
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "OpAI-Bench1/OpAI-Bench"
@@ -54,7 +54,9 @@ class OpAiBench(Source):
             license="Apache-2.0",
             citation=CITATION,
             splits=["test"],
-            snapshot=None,
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"
+            ),
         )
 
     def columns(self) -> pl.Schema:

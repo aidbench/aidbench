@@ -9,7 +9,7 @@ class TprAtFpr(Metric, frozen=True):
     fpr: float
 
     def name(self) -> str:
-        return f"tpr@{self.fpr:.0%}fpr"
+        return f"tpr@{self.fpr * 100:g}%fpr"
 
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         human = rows.filter(pl.col("cls") == "human")["score"]

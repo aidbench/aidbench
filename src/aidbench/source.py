@@ -84,6 +84,17 @@ class Source(ABC):
         )
         return 1.0 - same / max(len(a), len(b), 1)
 
+    @staticmethod
+    def with_distance(rows: pl.DataFrame, source: str, text: str) -> pl.DataFrame:
+        """`rows` plus `changed`: the word distance of `text` from `source` on edited rows."""
+        measured = pl.struct(source, text).map_elements(
+            lambda pair: Source.word_distance(pair[source], pair[text]), return_dtype=pl.Float64
+        )
+        has_source = (pl.col("cls") == "edited") & (pl.col(source).str.strip_chars() != "")
+        indexed = rows.with_row_index("_row")
+        edited = indexed.filter(has_source).select("_row", changed=measured)
+        return indexed.join(edited, on="_row", how="left", maintain_order="left").drop("_row")
+
     def check(self, split: str) -> None:
         meta = self.meta()
         if split not in meta.splits:

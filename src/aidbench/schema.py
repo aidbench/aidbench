@@ -2,6 +2,13 @@
 
 import polars as pl
 
+PANGRAM = {  # the labels of Pangram's API as verdicts
+    "Unlikely AI": "human",
+    "Possibly AI": "mixed",
+    "Likely AI": "ai",
+    "Highly Likely AI": "ai",
+}
+
 
 class Schema:
     CLASS = pl.Enum(["human", "edited", "generated"])
