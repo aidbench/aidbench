@@ -3,9 +3,11 @@
 import polars as pl
 from datasets import Dataset
 
-from aidbench.metrics.flag_rate import FlagRate
-from aidbench.metrics.recall_at_fpr import RecallAtFpr
+from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.spearman import Spearman
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.source import Source, SourceMeta
 from aidbench.task import Task
 
@@ -40,14 +42,13 @@ class Toy(Source):
         )
 
     def tasks(self) -> list[Task]:
-        rates = [RecallAtFpr(fpr=0.01), FlagRate()]
+        rates = [Auroc(), TprAtFpr(fpr=0.01), Flagged(), MacroF1()]
         return [
-            Task(name="toy", split="test", group=pl.col("condition"), metrics=rates),
-            Task(name="toy-extra", split="extra", group=pl.col("condition"), metrics=rates),
+            Task(name="toy", split="test", metrics=rates),
+            Task(name="toy-extra", split="extra", metrics=rates),
             Task(
                 name="toy-edits",
                 split="test",
-                group=pl.lit("all"),
                 metrics=[Spearman(readout="amount", target="distance")],
             ),
         ]

@@ -1,0 +1,32 @@
+detector: slopscore
+variant: base
+meta:
+  variant: base
+  version: 2
+  repo: null
+  revision: null
+  reference: https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514
+  license: MIT
+  batch_size: 256
+  weights:
+    words: 0.6
+    contrast: 0.25
+    trigrams: 0.15
+  ranges:
+    words:
+    - 2.1214882577844882
+    - 43.924784489934034
+    contrast:
+    - -0.0323480255696472
+    - 0.8881555162544392
+    trigrams:
+    - -0.027052241145113065
+    - 1.2293612202273094
+  cut: 25.0
+  contrast_stages:
+  - 1
+source: apteval
+split: test
+revision: 798c99ca81b7de709f0784f1c13d8148b64526a0
+rows: 14950
+aidbench: 0.1.0

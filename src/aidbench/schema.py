@@ -5,7 +5,7 @@ import polars as pl
 
 class Schema:
     CLASS = pl.Enum(["human", "edited", "generated"])
-    VERDICT = pl.Enum(["human", "mixed", "ai"])  # a stored vendor verdict, `<detector>_pred`
+    VERDICT = pl.Enum(["human", "mixed", "ai"])  # a detector's, or a vendor's stored `<x>_pred`
     REQUIRED = pl.Schema(
         {
             "sample_id": pl.String,  # "<source>:<row>"

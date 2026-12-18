@@ -4,6 +4,7 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from aidbench.catalog import Catalog
+from aidbench.schema import Schema
 
 CATALOG = Catalog([])
 
@@ -42,7 +43,9 @@ def test_evaluate(name: str) -> None:
         {
             "sample_id": rows["sample_id"],
             "score": rng.random(len(rows)),
-            "flag": rng.random(len(rows)) > 0.5,
+            "verdict": pl.Series(
+                rng.choice(["human", "mixed", "ai"], len(rows)), dtype=Schema.VERDICT
+            ),
             "amount": rng.random(len(rows)),
         }
     )

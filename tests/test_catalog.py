@@ -21,7 +21,7 @@ def test_list() -> None:
 @pytest.mark.parametrize(
     ("args", "message"),
     [
-        (["-t", "nope"], "no task 'nope'; tasks: wasitai"),
+        (["-t", "nope"], "no task 'nope'; tasks: "),
         (["-t", "toy", "--sources", "fakes.missing"], "no module 'fakes.missing'"),
         (["-t", "toy", "--detector", "nope"], "no detector 'nope'; bundled:"),
         (["-t", "toy", "--variant", "nope"], "detector fakes.oracle: no variant 'nope'"),

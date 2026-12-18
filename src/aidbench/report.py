@@ -14,6 +14,7 @@ from aidbench.results import Readouts
 from aidbench.task import RESULTS
 
 MISSING = "—"
+ALL = "all"
 log = logging.getLogger(__name__)
 
 
@@ -22,7 +23,7 @@ class Report:
         self.catalog = catalog
 
     def results(self, readouts: list[Readouts], tasks: list[str] | None) -> pl.DataFrame:
-        """`task`, `detector`, `variant` and `RESULTS`, a row per group and metric: of `tasks`,
+        """`task`, `detector`, `variant` and `RESULTS`, a row per metric and scope: of `tasks`,
         or of every task with readouts when None."""
         runs: dict[tuple[str, str], dict[tuple[str, str], Readouts]] = {}
         for found in readouts:
@@ -68,51 +69,45 @@ class Report:
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
 
     def markdown(self, results: pl.DataFrame) -> str:
-        """A section per task: its table, a header per detector variant and metric, and the
-        metrics' legend."""
+        """A section per task: its title and its table, a row per detector variant and a
+        column per metric and scope."""
         sections = []
         for task, cells in Report.tasks(results):
             heads, wide = self.wide(task, cells)
             lines = [
-                ["group", "rows", *[f"{run}: {metric}" for run, metric in heads]],
-                ["---", *["---:"] * (wide.width - 1)],
+                ["detector", *[Report.column(metric, scope) for metric, scope in heads]],
+                ["---", *["---:"] * len(heads)],
             ]
-            for group, rows, *values in wide.rows():
-                lines.append([group, f"{rows:,}", *[Report.cell(v) for v in values]])
+            for run, *values in wide.rows():
+                lines.append([run, *[Report.cell(v) for v in values]])
             table = "\n".join(f"| {' | '.join(line)} |" for line in lines)
-            legend = "\n".join(f"- {name}: {text}" for name, text in self.legend(task))
-            sections.append(f"## {task}\n\n{self.title(task)}\n\n{table}\n\n{legend}")
+            sections.append(f"## {task}\n\n{self.title(task, cells)}\n\n{table}")
         return "\n\n".join(sections)
 
     def show(self, results: pl.DataFrame, console: Console) -> None:
-        """A terminal table per task, a column per detector variant and metric, and the
-        metrics' legend under it."""
+        """A terminal table per task, a row per detector variant, a column per metric and
+        scope with the metric named over its first scope."""
         for task, cells in Report.tasks(results):
             heads, wide = self.wide(task, cells)
-            table = Table(box=box.SIMPLE_HEAD)
-            table.add_column("group", no_wrap=True)
-            table.add_column("rows", justify="right", no_wrap=True)
+            table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
+            table.add_column("detector", no_wrap=True)
             previous = None
-            for run, metric in heads:  # a narrow terminal folds the headers, never the numbers
-                label = Text(f"{'' if run == previous else run}\n{metric}")
+            for metric, scope in heads:  # a narrow terminal folds the headers, never the numbers
+                label = Text(f"{'' if metric == previous else metric}\n{scope.replace(ALL, '')}")
                 table.add_column(label, justify="right", overflow="fold")
-                previous = run
-            for group, rows, *values in wide.rows():
-                table.add_row(Text(group), f"{rows:,}", *[Report.cell(v) for v in values])
-            console.print(Text(self.title(task), style="bold"))
+                previous = metric
+            for run, *values in wide.rows():
+                table.add_row(Text(run), *[Report.cell(v) for v in values])
+            console.print(Text(self.title(task, cells), style="bold"))
             console.print(table)
-            for name, text in self.legend(task):
-                console.print(Text(f"{name}: {text}", style="dim"))
-            console.print()
 
-    def title(self, task: str) -> str:
+    def title(self, task: str, cells: pl.DataFrame) -> str:
+        """The task, its split and its rows per class."""
         source, found = self.catalog.task(task)
-        meta = source.meta()
-        return f"{task} ({meta.name}/{found.split}): {meta.description}"
-
-    def legend(self, task: str) -> list[tuple[str, str]]:
-        _, found = self.catalog.task(task)
-        return [(metric.name(), metric.describe()) for metric in found.metrics]
+        classes = cells.filter(pl.col("scope") != ALL).group_by("scope").agg(pl.col("n").max())
+        counts = [f"{n:,} {scope}" for scope, n in classes.sort("scope").iter_rows()]
+        rows = ", ".join(counts) or f"{cells['n'].max():,} rows"
+        return f"{task} ({source.meta().name}/{found.split}, {rows})"
 
     @staticmethod
     def tasks(results: pl.DataFrame) -> list[tuple[str, pl.DataFrame]]:
@@ -120,25 +115,24 @@ class Report:
         return [(task, cells) for (task,), cells in by_task.items()]
 
     def wide(self, task: str, cells: pl.DataFrame) -> tuple[list[tuple[str, str]], pl.DataFrame]:
-        """A task's results as `group`, `rows` (its count) and a column per detector variant
-        and metric, the metrics in the task's order; those columns' (detector variant, metric)."""
-        order = [name for name, _ in self.legend(task)]
+        """A task's results as `run` (the detector variant) and a column per metric and scope,
+        the metrics in the task's order; those columns' (metric, scope)."""
+        order = [metric.name() for metric in self.catalog.task(task)[1].metrics]
         cells = cells.with_columns(
-            run=pl.col("detector") + " " + pl.col("variant"),
-            column=pl.format("{} {}: {}", "detector", "variant", "metric"),
+            run=pl.format("{} {}", "detector", "variant"),
+            column=pl.when(pl.col("scope") == ALL)
+            .then("metric")
+            .otherwise(pl.format("{}: {}", "metric", "scope")),
             rank=pl.col("metric").replace_strict(order, range(len(order))),
         )
-        runs = cells["run"].unique(maintain_order=True)
-        heads = (
-            cells.select("run", "metric", "column", "rank")
-            .unique()
-            .sort(pl.col("run").replace_strict(runs, range(len(runs))), "rank")
-        )
-        groups = cells.group_by("group", maintain_order=True).agg(rows=pl.col("n").max())
-        values = cells.pivot(on="column", index="group", values="value")
-        wide = groups.join(values, on="group", how="left", maintain_order="left")
-        columns = wide.select("group", "rows", *heads["column"])
-        return list(heads.select("run", "metric").iter_rows()), columns
+        heads = cells.select("metric", "scope", "column", "rank").unique().sort("rank", "scope")
+        values = cells.pivot(on="column", index="run", values="value", maintain_order=True)
+        wide = values.select("run", *heads["column"])
+        return [(m, str(s)) for m, s in heads.select("metric", "scope").iter_rows()], wide
+
+    @staticmethod
+    def column(metric: str, scope: str) -> str:
+        return metric if scope == ALL else f"{metric}: {scope}"
 
     @staticmethod
     def cell(value: float | None) -> str:

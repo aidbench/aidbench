@@ -95,7 +95,7 @@ class Runner:
         return scored.with_columns(row=order).sort("row").drop("row")
 
     def check(self, out: pl.DataFrame, n: int) -> pl.DataFrame:
-        """A `predict` answer for `n` rows as `READOUTS`; `flag` and `amount` may be absent."""
+        """A `predict` answer for `n` rows as `READOUTS`; `verdict` and `amount` may be absent."""
         undeclared = [c for c in out.columns if c not in READOUTS]
         if "score" not in out.columns or undeclared or len(out) != n:
             raise ValueError(

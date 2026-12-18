@@ -2,7 +2,7 @@ detector: slopscore
 variant: base
 meta:
   variant: base
-  version: 1
+  version: 2
   repo: null
   revision: null
   reference: https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514

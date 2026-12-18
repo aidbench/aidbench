@@ -5,8 +5,10 @@ from typing import cast
 import polars as pl
 from datasets import Dataset, load_dataset
 
-from aidbench.metrics.flag_rate import FlagRate
-from aidbench.metrics.recall_at_fpr import RecallAtFpr
+from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.macro_f1 import MacroF1
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.schema import Schema
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
@@ -76,7 +78,6 @@ class WasItAi(Source):
             Task(
                 name="wasitai",
                 split="test",
-                group=pl.col("condition"),
-                metrics=[RecallAtFpr(fpr=0.01), FlagRate()],
+                metrics=[Auroc(), TprAtFpr(fpr=0.01), Flagged(), MacroF1()],
             )
         ]

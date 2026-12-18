@@ -20,7 +20,7 @@ class SlopScore(Detector):
     def meta(self) -> SlopScoreMeta:
         return SlopScoreMeta(
             variant="base",
-            version=1,
+            version=2,
             repo=None,
             revision=None,
             reference="https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514",
@@ -46,4 +46,7 @@ class SlopScore(Detector):
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
         scores = [self.scorer.score(text) for text in rows["text"]]
-        return pl.DataFrame({"score": scores}).with_columns(flag=pl.col("score") > self.cut)
+        ai = pl.col("score") > self.cut
+        return pl.DataFrame({"score": scores}).with_columns(
+            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
+        )

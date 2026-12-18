@@ -2,7 +2,7 @@ detector: zippy
 variant: lzma
 meta:
   variant: lzma
-  version: 1
+  version: 2
   repo: null
   revision: null
   reference: https://pypi.org/project/thinkst-zippy/0.1.3/

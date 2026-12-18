@@ -4,6 +4,8 @@ import polars as pl
 
 from aidbench.detector import Detector, DetectorMeta
 
+VERDICTS = {"human": "human", "edited": "mixed", "generated": "ai"}
+
 COMMON = DetectorMeta(
     variant="right",
     version=1,
@@ -22,8 +24,8 @@ class Oracle:
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
         return pl.DataFrame([self.readout(*t.split()) for t in rows["text"]])
 
-    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
-        return {"score": float(share), "flag": cls != "human", "amount": float(share)}
+    def readout(self, cls: str, share: str) -> dict[str, float | str]:
+        return {"score": float(share), "verdict": VERDICTS[cls], "amount": float(share)}
 
 
 class Right(Oracle, Detector):
@@ -35,16 +37,16 @@ class CallsHuman(Oracle, Detector):
     def meta(self) -> DetectorMeta:
         return COMMON.model_copy(update={"variant": "human"})
 
-    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
-        return {"score": 0.0, "flag": False, "amount": 0.0}
+    def readout(self, cls: str, share: str) -> dict[str, float | str]:
+        return {"score": 0.0, "verdict": "human", "amount": 0.0}
 
 
 class CallsAi(Oracle, Detector):
     def meta(self) -> DetectorMeta:
         return COMMON.model_copy(update={"variant": "ai"})
 
-    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
-        return {"score": 1.0, "flag": True, "amount": 1.0}
+    def readout(self, cls: str, share: str) -> dict[str, float | str]:
+        return {"score": 1.0, "verdict": "ai", "amount": 1.0}
 
 
 class NoVerdict(Oracle, Detector):
@@ -53,5 +55,5 @@ class NoVerdict(Oracle, Detector):
     def meta(self) -> DetectorMeta:
         return COMMON.model_copy(update={"variant": "noverdict"})
 
-    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
+    def readout(self, cls: str, share: str) -> dict[str, float | str]:
         return {"score": float(share)}

@@ -37,36 +37,45 @@ def test_report_format(results: Path, format: str) -> None:
     args = ["report", *variants, *SOURCES, "--format", format]
     result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
-    rows = [line.replace("|", " ").split()[:2] for line in result.output.splitlines()]
-    for group, n in {"human": "4", "edited": "2", "generated": "1", "all": "7"}.items():
-        assert [group, n] in rows
-    assert "recall@1%fpr: share of AI rows scored above the cut" in result.output
-    assert "spearman_amount: Spearman's rho" in result.output
+    lines = [line.replace("|", " ").split() for line in result.output.splitlines()]
+    right = ["fakes.oracle", "right", *["1.000"] * 3, "0.000", *["1.000"] * 3]
+    assert right in [line[:9] for line in lines]
+    assert ["fakes.oracle", "ai"] in [line[:2] for line in lines]
+    assert "toy (toy/test, 4 human, 2 edited, 1 generated)\n" in result.output
+    assert "toy-edits (toy/test, 7 rows)\n" in result.output
 
 
 @pytest.mark.parametrize(
-    ("variant", "task", "group", "metric", "expected"),
+    ("variant", "task", "scope", "metric", "expected"),
     [
-        ("right", "toy", "generated", "recall@1%fpr", 1.0),
-        ("right", "toy", "edited", "recall@1%fpr", 1.0),
-        ("ai", "toy", "generated", "recall@1%fpr", 0.0),
-        ("human", "toy", "generated", "recall@1%fpr", 0.0),
-        ("right", "toy", "human", "flag_rate", 0.0),
-        ("right", "toy", "generated", "flag_rate", 1.0),
-        ("ai", "toy", "human", "flag_rate", 1.0),
-        ("noverdict", "toy", "human", "flag_rate", None),
-        ("noverdict", "toy", "generated", "recall@1%fpr", 1.0),
+        ("right", "toy", "all", "auroc", 1.0),
+        ("ai", "toy", "all", "auroc", 0.5),
+        ("human", "toy", "all", "auroc", 0.5),
+        ("right", "toy", "generated", "tpr@1%fpr", 1.0),
+        ("right", "toy", "edited", "tpr@1%fpr", 1.0),
+        ("right", "toy", "human", "tpr@1%fpr", None),
+        ("ai", "toy", "generated", "tpr@1%fpr", 0.0),
+        ("human", "toy", "generated", "tpr@1%fpr", 0.0),
+        ("right", "toy", "human", "flagged", 0.0),
+        ("right", "toy", "generated", "flagged", 1.0),
+        ("ai", "toy", "human", "flagged", 1.0),
+        ("noverdict", "toy", "human", "flagged", None),
+        ("noverdict", "toy", "generated", "tpr@1%fpr", 1.0),
+        ("right", "toy", "all", "f1", 1.0),
+        ("ai", "toy", "all", "f1", 2 / 8 / 3),
+        ("human", "toy", "all", "f1", 8 / 11 / 3),
+        ("noverdict", "toy", "all", "f1", None),
         ("right", "toy-edits", "all", "spearman_amount", 1.0),
         ("noverdict", "toy-edits", "all", "spearman_amount", None),
     ],
 )
 def test_results(
-    report: list[dict], variant: str, task: str, group: str, metric: str, expected: float | None
+    report: list[dict], variant: str, task: str, scope: str, metric: str, expected: float | None
 ) -> None:
     values = [
         r["value"]
         for r in report
-        if (r["variant"], r["task"], r["group"], r["metric"]) == (variant, task, group, metric)
+        if (r["variant"], r["task"], r["scope"], r["metric"]) == (variant, task, scope, metric)
     ]
     assert values == ([] if expected is None else [pytest.approx(expected)])
 

@@ -19,24 +19,27 @@ shows the results:
 
 ```
 $ aidb run --detector slopscore -t wasitai --device cpu
-wasitai/test: building from wasitaigeneratedcom/ai-detector-benchmark-2026-09@aa4757f
+wasitai/test: loading aidbench/data@5ee5042
 results/slopscore/base/wasitai/test: not scored yet, scoring
 slopscore base: loading on cpu
 scoring wasitai/test with slopscore base: 100%|██████████| 1561/1561 [00:03<00:00, 478text/s]
 
-wasitai (wasitai/test): Texts from 66 generators and 7 humanizers with three vendors' verdicts
+wasitai (wasitai/test, 389 human, 5 edited, 1,167 generated)
 
-                     slopscore base
-  group       rows     recall@1%fpr   flag_rate
- ───────────────────────────────────────────────
-  human        389                —       0.023
-  ai           746            0.109       0.174
-  ai_edited      5            0.000       0.000
-  humanized    421            0.036       0.135
-
-recall@1%fpr: share of AI rows scored above the cut that flags 1% of human rows
-flag_rate: share the detector's own verdict flags; on human rows, its false positive rate
+                 auroc  tpr@1%fpr             flagged                        f1
+ detector                  edited  generated    human  edited  generated
+ ──────────────────────────────────────────────────────────────────────────────
+ slopscore base  0.669      0.000      0.082    0.023   0.000      0.160  0.236
 ```
+
+A row per detector variant, a column per metric; a metric that differs by class has a column
+per class (`cls`: human, edited, generated) under it.
+
+- `auroc`: the chance an AI row (edited or generated) outscores a human row.
+- `tpr@1%fpr`: the share of AI rows above the cut that flags 1% of the task's humans.
+- `flagged`: the share the detector's own verdict doesn't call human; on humans, its FPR.
+- `f1`: macro-F1 of the three-way verdict (human, mixed, ai) against human, edited, generated.
+  A binary detector never says mixed, so its edited class counts zero.
 
 `aidb report` puts every result side by side, or those of the folders it is given;
 `--format markdown` prints the tables for a pull request or a README.
@@ -46,7 +49,7 @@ flag_rate: share the detector's own verdict flags; on human rows, its false posi
 A run writes the readouts of each split it scores into `results/`, the official results:
 
 ```
-results/slopscore/base/wasitai/test.parquet   # sample_id, score, flag, amount
+results/slopscore/base/wasitai/test.parquet   # sample_id, score, verdict, amount
 results/slopscore/base/wasitai/test.yml       # the detector's meta, the data revision, rows
 ```
 
@@ -79,7 +82,8 @@ class Mine(Detector):
     def load(self, device: str) -> None: ...
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        """`score` per row, higher is more AI; `flag` and `amount` when the model has them.
+        """`score` per row, higher is more AI; `verdict` (human, mixed or ai) and `amount`
+        when the model has them.
         `rows` has `source`, `split`, `sample_id` and `text`, never the labels."""
 ```
 

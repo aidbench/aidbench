@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 import aidbench.detectors
 from aidbench.errors import AidbError
+from aidbench.schema import Schema
 
 PACKAGE = "aidbench.detectors"
 INPUTS = pl.Schema(  # what a detector sees of a row, never its labels
@@ -23,7 +24,7 @@ INPUTS = pl.Schema(  # what a detector sees of a row, never its labels
 READOUTS = pl.Schema(
     {
         "score": pl.Float32,  # ranks texts, higher is more AI
-        "flag": pl.Boolean,  # the detector's own verdict; null when it ships none
+        "verdict": Schema.VERDICT,  # its own verdict; a binary one says human or ai
         "amount": pl.Float32,  # its predicted share of AI text; null when it has none
     }
 )
@@ -49,7 +50,7 @@ class Detector(ABC):
 
     @abstractmethod
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        """`READOUTS` per row of `INPUTS`, in order; `flag` and `amount` may be left out."""
+        """`READOUTS` per row of `INPUTS`, in order; `verdict` and `amount` may be left out."""
 
     def name(self) -> str:
         """Its module: `mesmer` for `aidbench.detectors.mesmer`, the full path for any other."""

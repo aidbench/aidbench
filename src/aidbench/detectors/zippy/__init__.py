@@ -17,7 +17,7 @@ class Zippy(Detector):
     def meta(self) -> ZippyMeta:
         return ZippyMeta(
             variant="lzma",
-            version=1,
+            version=2,
             repo=None,
             revision=None,
             reference="https://pypi.org/project/thinkst-zippy/0.1.3/",
@@ -37,4 +37,7 @@ class Zippy(Detector):
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
         scores = list(self.pool.map(self.scorer.score, rows["text"]))
-        return pl.DataFrame({"score": scores}).with_columns(flag=pl.col("score") > 0)
+        ai = pl.col("score") > 0
+        return pl.DataFrame({"score": scores}).with_columns(
+            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
+        )

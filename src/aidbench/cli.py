@@ -79,10 +79,10 @@ def list_(
         )
         table.add_row(name, ", ".join(meta.splits), data, meta.license, meta.description)
     console.print(table)
-    table = listing("task", "split", "groups", "metrics")
+    table = listing("task", "split", "metrics")
     for name, (source, task) in catalog.tasks.items():
         metrics = ", ".join(m.name() for m in task.metrics)
-        table.add_row(name, f"{source.meta().name}/{task.split}", str(task.group), metrics)
+        table.add_row(name, f"{source.meta().name}/{task.split}", metrics)
     console.print(table)
     table = listing("detector", "variant", "version", "license", "reference")
     for module in Detector.bundled() + ([detector] if detector else []):
