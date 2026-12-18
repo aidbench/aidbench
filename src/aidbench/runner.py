@@ -20,14 +20,12 @@ class Runner:
         self,
         detector: Detector,
         catalog: Catalog,
-        revision: str,
         device: str,
         results: Path,
         rescore: bool,
     ) -> None:
         self.detector = detector
         self.catalog = catalog
-        self.revision = revision  # of the data repo, for cached sources
         self.device = device
         self.results = results
         self.rescore = rescore  # even the splits whose readouts are current
@@ -42,7 +40,7 @@ class Runner:
         out = []
         for name, split in splits:
             source = self.catalog.source(name)
-            rows = source.load(split, self.revision)
+            rows = source.load(split)
             fresh = self.stamp(source, split, len(rows))
             path = fresh.path(self.results, "yml")
             reason = (
@@ -67,14 +65,14 @@ class Runner:
         return out
 
     def stamp(self, source: Source, split: str, rows: int) -> Stamp:
-        meta = self.detector.meta()
+        meta, snapshot = self.detector.meta(), source.meta().snapshot
         return Stamp(
             detector=self.detector.name(),
             variant=meta.variant,
             meta=meta.model_dump(mode="json"),
             source=source.meta().name,
             split=split,
-            revision=self.revision if source.meta().cached else None,
+            revision=snapshot.revision if snapshot else None,
             rows=rows,
             aidbench=package_version("aidbench"),
         )

@@ -1,10 +1,13 @@
 import json
 from pathlib import Path
 
+import polars as pl
 import pytest
 import yaml
+from polars.testing import assert_frame_equal
 from typer.testing import CliRunner
 
+from aidbench.catalog import Catalog
 from aidbench.cli import app
 
 SOURCES = ["--sources", "fakes.toy"]
@@ -66,6 +69,19 @@ def test_results(
         if (r["variant"], r["task"], r["group"], r["metric"]) == (variant, task, group, metric)
     ]
     assert values == ([] if expected is None else [pytest.approx(expected)])
+
+
+def test_build_out(tmp_path: Path) -> None:
+    args = ["build", "toy", *SOURCES, "--out", str(tmp_path)]
+    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    rows = [line.split()[:5] for line in result.output.splitlines()]
+    assert ["test", "7", "4", "2", "1"] in rows
+    assert "publish: hf upload aidbench/data" in result.output
+    toy = Catalog(["fakes.toy"]).source("toy")
+    for split in ["test", "extra"]:
+        written = pl.read_parquet(tmp_path / "toy" / f"{split}.parquet")
+        assert_frame_equal(written, toy.built(split))
 
 
 RUN = ["run", "--detector", "fakes.oracle", "--variant", "right", "-t", "toy-extra", *SOURCES]

@@ -28,7 +28,7 @@ class Report:
         for found in readouts:
             s = found.stamp
             runs.setdefault((s.detector, s.variant), {})[(s.source, s.split)] = found
-        rows: dict[tuple[str, str, str | None], pl.DataFrame] = {}  # each split loaded once
+        rows: dict[tuple[str, str], pl.DataFrame] = {}  # each split loaded once
         parts = []
         for (detector, variant), splits in runs.items():
             label = f"{detector} {variant}"
@@ -41,18 +41,25 @@ class Report:
                 key = (source.meta().name, task.split)
                 if key not in splits or key in stale:
                     continue
-                stamp = splits[key].stamp
-                data = (*key, stamp.revision)
-                if data not in rows:
-                    rows[data] = source.load(task.split, stamp.revision).drop("text")
-                if len(rows[data]) != stamp.rows:
+                stamp, snapshot = splits[key].stamp, source.meta().snapshot
+                revision = snapshot.revision if snapshot else None
+                if stamp.revision != revision:
                     log.warning(
-                        f"{label} {'/'.join(key)}: scored on {stamp.rows:,} rows, the data has "
-                        f"{len(rows[data]):,}; skipped, rerun it"
+                        f"{label} {'/'.join(key)}: scored on data revision {stamp.revision}, the "
+                        f"source pins {revision}; skipped, rerun it"
                     )
                     stale.add(key)
                     continue
-                results = task.evaluate(rows[data], splits[key].frame)
+                if key not in rows:
+                    rows[key] = source.load(task.split).drop("text")
+                if len(rows[key]) != stamp.rows:
+                    log.warning(
+                        f"{label} {'/'.join(key)}: scored on {stamp.rows:,} rows, the data has "
+                        f"{len(rows[key]):,}; skipped, rerun it"
+                    )
+                    stale.add(key)
+                    continue
+                results = task.evaluate(rows[key], splits[key].frame)
                 labels = {"task": name, "detector": detector, "variant": variant}
                 parts.append(
                     results.select(*[pl.lit(v).alias(k) for k, v in labels.items()], *RESULTS)

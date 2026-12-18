@@ -16,16 +16,21 @@ from aidbench.errors import AidbError
 from aidbench.report import Report
 from aidbench.results import Readouts
 from aidbench.runner import Runner
+from aidbench.schema import Schema
 
 RESULTS = Path("results")  # the official results: commit them, open a pull request
+DATA_REPO = "aidbench/data"  # where the bundled sources publish their snapshots
 app = typer.Typer(
     no_args_is_help=True,
     help="AI-generated text detection benchmark.",
+    add_completion=False,
+    rich_markup_mode=None,
     pretty_exceptions_show_locals=False,
 )
 
 Sources = Annotated[
-    list[str] | None, typer.Option("--sources", help="modules with your own sources")
+    list[str] | None,
+    typer.Option("--sources", metavar="MODULE", help="a module with your own sources"),
 ]
 
 
@@ -48,22 +53,30 @@ def progress() -> None:
 
 
 def listing(*headers: str) -> Table:
-    """A table for `aidb list` that folds long cells, URLs included, instead of cutting them."""
+    """A table that folds long cells, URLs included, instead of cutting them."""
     return Table(*[Column(h, overflow="fold") for h in headers], box=box.SIMPLE_HEAD)
 
 
 @app.command("list")
 def list_(
     sources: Sources = None,
-    detector: Annotated[str | None, typer.Option(help="a detector module outside aidbench")] = None,
+    detector: Annotated[
+        str | None,
+        typer.Option(metavar="MODULE", help="a detector module outside aidbench"),
+    ] = None,
 ) -> None:
-    """Sources, tasks, and detectors with their versions."""
+    """List sources, tasks and detectors."""
     console = Console(highlight=False)
     catalog = Catalog(sources or [])
     table = listing("source", "splits", "data", "license", "description")
     for name, source in catalog.sources.items():
         meta = source.meta()
-        data = "aidbench/data" if meta.cached else f"built from {meta.upstream}"
+        snapshot = meta.snapshot
+        data = (
+            f"{snapshot.repo}@{snapshot.revision[:7]}"
+            if snapshot
+            else f"built from {meta.upstream}"
+        )
         table.add_row(name, ", ".join(meta.splits), data, meta.license, meta.description)
     console.print(table)
     table = listing("task", "split", "groups", "metrics")
@@ -80,34 +93,70 @@ def list_(
 
 
 @app.command()
-def build(source: str, sources: Sources = None) -> None:
-    """Builds a source from its upstream into the datasets cache."""
+def build(
+    source: Annotated[str, typer.Argument(metavar="SOURCE", help="a source name")],
+    sources: Sources = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(metavar="DIR", help="write DIR/<source>/<split>.parquet, to publish"),
+    ] = None,
+) -> None:
+    """Build a source from upstream.
+
+    Builds every split, even of a source with a snapshot, and shows its rows per class."""
+    console = Console(highlight=False)
     found = Catalog(sources or []).source(source)
+    classes = Schema.CLASS.categories.to_list()
+    table = listing("split", "rows", *classes, *(["file"] if out else []))
+    for column in table.columns[1 : 2 + len(classes)]:
+        column.justify = "right"
     for split in found.meta().splits:
-        rows = found.build(split)
-        typer.echo(f"{source}/{split}: {len(rows):,} rows")
+        rows = found.built(split)
+        counts = dict(rows["cls"].value_counts().iter_rows())
+        cells = [f"{len(rows):,}", *[f"{counts.get(c, 0):,}" for c in classes]]
+        if out is not None:
+            path = out / source / f"{split}.parquet"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            rows.write_parquet(path)
+            cells.append(str(path))
+        table.add_row(split, *cells)
+    console.print(table)
+    if out is not None:
+        upload = f"hf upload {DATA_REPO} {out} . --repo-type dataset"
+        console.print(f"to publish: {upload}, then pin its commit in the snapshot", soft_wrap=True)
 
 
 @app.command()
 def run(
-    detector: Annotated[str, typer.Option(help="a module in aidbench.detectors, or a dotted path")],
-    task: Annotated[list[str], typer.Option("--task", "-t", help="a task to score")],
-    variant: Annotated[str | None, typer.Option(help="one variant; all when left out")] = None,
+    detector: Annotated[
+        str,
+        typer.Option(metavar="MODULE", help="a module in aidbench.detectors, or a dotted path"),
+    ],
+    task: Annotated[
+        list[str], typer.Option("--task", "-t", metavar="TASK", help="a task to score")
+    ],
+    variant: Annotated[
+        str | None, typer.Option(metavar="VARIANT", help="one variant; all when left out")
+    ] = None,
     sources: Sources = None,
-    revision: Annotated[str, typer.Option(help="the aidbench/data revision")] = "main",
-    device: Annotated[str, typer.Option()] = "cuda",
+    device: Annotated[str, typer.Option(metavar="DEVICE", help="cuda, cpu, ...")] = "cuda",
     results: Annotated[
-        Path, typer.Option(help="reads and writes <results>/<detector>/<variant>")
+        Path,
+        typer.Option(metavar="DIR", help="reads and writes DIR/<detector>/<variant>"),
     ] = RESULTS,
-    rescore: Annotated[bool, typer.Option(help="score even the splits that are current")] = False,
+    rescore: Annotated[
+        bool, typer.Option("--rescore", help="score even the splits that are current")
+    ] = False,
 ) -> None:
-    """Scores the splits of the tasks with each variant of a detector, reusing the current
+    """Score tasks with a detector.
+
+    Scores the splits of the tasks with each variant of the detector, reusing the current
     readouts in the results folder, then shows the results."""
     console = Console(highlight=False)
     catalog = Catalog(sources or [])
     readouts = []
     for found in Detector.find(detector, variant):
-        readouts += Runner(found, catalog, revision, device, results, rescore).run(task)
+        readouts += Runner(found, catalog, device, results, rescore).run(task)
     console.print()
     reporter = Report(catalog)
     reporter.show(reporter.results(readouts, task), console)
@@ -118,15 +167,20 @@ def run(
 def report(
     folders: Annotated[
         list[Path] | None,
-        typer.Argument(help="the results folder, or a detector or variant folder in it"),
+        typer.Argument(
+            metavar="[DIR]...", help="the results folder, or a detector or variant folder in it"
+        ),
     ] = None,
     sources: Sources = None,
     format: Annotated[
-        Literal["ascii", "markdown"], typer.Option(help="ascii for a terminal, markdown for a PR")
+        Literal["ascii", "markdown"],
+        typer.Option(metavar="FORMAT", help="ascii for a terminal, markdown for a PR"),
     ] = "ascii",
-    out: Annotated[Path | None, typer.Option(help="also write report.json here")] = None,
+    out: Annotated[
+        Path | None, typer.Option(metavar="DIR", help="also write DIR/report.json")
+    ] = None,
 ) -> None:
-    """The results of detector variants, a table per task."""
+    """Show results, a table per task."""
     reporter = Report(Catalog(sources or []))
     readouts = [found for folder in folders or [RESULTS] for found in Readouts.scan(folder)]
     results = reporter.results(readouts, None)

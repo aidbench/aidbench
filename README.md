@@ -91,10 +91,26 @@ aidb run --detector mypkg.mine -t gede
 
 A module with a `Source`: its `build` returns the rows in the schema (`sample_id`, `text`, `cls`
 and the optional columns of `aidbench.schema.Schema`), its `tasks` say how they are scored.
+A source without a `snapshot` in its meta is built from upstream on every load.
 
 ```
+aidb build mydata --sources mypkg.mydata                    # rows per class
 aidb run --detector mesmer --sources mypkg.mydata -t mytask
 ```
+
+## Publishing a source
+
+The bundled sources load from the HF dataset `aidbench/data` at the commit their meta pins
+(`snapshot=Snapshot(repo="aidbench/data", revision="<sha>")`), so users skip the build. After a
+change to a source's `build`:
+
+```
+aidb build wasitai --out ../aidbench-data                        # writes wasitai/test.parquet
+hf upload aidbench/data ../aidbench-data . --repo-type dataset   # needs write access
+```
+
+then pin the new commit in the source's snapshot. `pytest -m network` checks that every pinned
+snapshot equals a fresh build, so a forgotten upload or a wrong sha fails there.
 
 ## License
 

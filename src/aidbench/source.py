@@ -5,15 +5,22 @@ from abc import ABC, abstractmethod
 from typing import cast
 
 import polars as pl
-from datasets import Dataset, load_dataset
+from datasets import Dataset
+from huggingface_hub import hf_hub_download
 from pydantic import BaseModel
 
 from aidbench.errors import AidbError
 from aidbench.schema import Schema
 from aidbench.task import Task
 
-DATA_REPO = "aidbench/data"
 log = logging.getLogger(__name__)
+
+
+class Snapshot(BaseModel, frozen=True):
+    """A published build: `<source>/<split>.parquet` in an HF dataset repo at a commit."""
+
+    repo: str
+    revision: str  # a commit sha, never a branch
 
 
 class SourceMeta(BaseModel, frozen=True):
@@ -24,7 +31,7 @@ class SourceMeta(BaseModel, frozen=True):
     license: str
     citation: str
     splits: list[str]
-    cached: bool  # loaded from `DATA_REPO`; otherwise built by the user
+    snapshot: Snapshot | None  # loaded from there when set; otherwise users build it
 
 
 class Source(ABC):
@@ -42,20 +49,32 @@ class Source(ABC):
         """The source's own columns, stored vendor verdicts (`<detector>_pred`) included."""
         return pl.Schema()
 
-    def load(self, split: str, revision: str | None) -> pl.DataFrame:
-        """A split from `DATA_REPO` at `revision` when cached, else built."""
+    def load(self, split: str) -> pl.DataFrame:
+        """A split from the source's snapshot when it has one, else built."""
+        meta = self.meta()
+        if meta.snapshot is None:
+            return self.built(split)
+        self.check(split)
+        snapshot = meta.snapshot
+        log.info(f"{meta.name}/{split}: loading {snapshot.repo}@{snapshot.revision[:7]}")
+        path = hf_hub_download(
+            snapshot.repo,
+            f"{meta.name}/{split}.parquet",
+            repo_type="dataset",
+            revision=snapshot.revision,
+        )
+        return Schema.conform(pl.read_parquet(path), self.columns())
+
+    def built(self, split: str) -> pl.DataFrame:
+        """A split built from upstream, whether the source has a snapshot or not."""
+        meta = self.meta()
+        self.check(split)
+        pinned = f"@{meta.revision[:7]}" if meta.revision else ""
+        log.info(f"{meta.name}/{split}: building from {meta.upstream}{pinned}")
+        rows = cast(pl.DataFrame, self.build(split).to_polars())  # an iterator only when batched
+        return Schema.conform(rows, self.columns())
+
+    def check(self, split: str) -> None:
         meta = self.meta()
         if split not in meta.splits:
             raise AidbError(f"source {meta.name} has no split {split!r}, only {meta.splits}")
-        if not meta.cached:
-            pinned = f"@{meta.revision[:7]}" if meta.revision else ""
-            log.info(f"{meta.name}/{split}: building from {meta.upstream}{pinned}")
-            rows = self.build(split)
-        elif revision is None:
-            raise AidbError(f"source {meta.name} is cached: give a {DATA_REPO} revision")
-        else:
-            log.info(f"{meta.name}/{split}: loading from {DATA_REPO}@{revision}")
-            file = f"data/{meta.name}/{split}.parquet"
-            rows = load_dataset(DATA_REPO, data_files={split: file}, split=split, revision=revision)
-        df = cast(pl.DataFrame, rows.to_polars())  # an iterator only when batched
-        return Schema.conform(df, self.columns())

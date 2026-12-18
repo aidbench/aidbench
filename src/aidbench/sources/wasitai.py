@@ -8,7 +8,7 @@ from datasets import Dataset, load_dataset
 from aidbench.metrics.flag_rate import FlagRate
 from aidbench.metrics.recall_at_fpr import RecallAtFpr
 from aidbench.schema import Schema
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "wasitaigeneratedcom/ai-detector-benchmark-2026-09"
@@ -33,7 +33,9 @@ class WasItAi(Source):
             license="per row, see the license column",
             citation=CITATION,
             splits=["test"],
-            cached=False,  # until the first data release
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="5ee5042b5aa79fdfd8a8681d69300f0b70d34749"
+            ),
         )
 
     def columns(self) -> pl.Schema:

@@ -22,7 +22,7 @@ class Toy(Source):
             license="Apache-2.0",
             citation="",
             splits=["test", "extra"],
-            cached=False,
+            snapshot=None,
         )
 
     def columns(self) -> pl.Schema:
