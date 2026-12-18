@@ -13,12 +13,13 @@ dependencies = [
     "pyarrow>=21",
     "pydantic>=2.14",
     "pyyaml>=6",
+    "rich>=14",
     "tqdm>=4.66",
     "typer>=0.20",
 ]
 
 [project.scripts]
-aidb = "aidbench.cli:app"
+aidb = "aidbench.cli:main"
 
 [project.optional-dependencies]
 detectors = [

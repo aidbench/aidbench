@@ -11,16 +11,33 @@ SOURCES = ["--sources", "fakes.toy"]
 
 
 @pytest.fixture(scope="module")
-def report(tmp_path_factory: pytest.TempPathFactory) -> list[dict]:
-    runs, out = tmp_path_factory.mktemp("runs"), tmp_path_factory.mktemp("report")
-    cli = CliRunner()
+def folders(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
+    runs = tmp_path_factory.mktemp("runs")
     run = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", *SOURCES]
-    result = cli.invoke(app, [*run, "--device", "cpu", "--out", str(runs)])
+    result = CliRunner().invoke(app, [*run, "--device", "cpu", "--out", str(runs)])
     assert result.exit_code == 0, result.output
-    folders = [str(f) for f in sorted(runs.iterdir())]
-    result = cli.invoke(app, ["report", *folders, *SOURCES, "--out", str(out)])
+    assert "compare with others: aidb report" in result.output
+    return [str(f) for f in sorted(runs.iterdir())]
+
+
+@pytest.fixture(scope="module")
+def report(folders: list[str], tmp_path_factory: pytest.TempPathFactory) -> list[dict]:
+    out = tmp_path_factory.mktemp("report")
+    result = CliRunner().invoke(app, ["report", *folders, *SOURCES, "--out", str(out)])
     assert result.exit_code == 0, result.output
     return json.loads((out / "report.json").read_text())
+
+
+@pytest.mark.parametrize("format", ["ascii", "markdown"])
+def test_report_format(folders: list[str], format: str) -> None:
+    args = ["report", *folders, *SOURCES, "--format", format]
+    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    rows = [line.replace("|", " ").split()[:2] for line in result.output.splitlines()]
+    for group, n in {"human": "4", "edited": "2", "generated": "1", "all": "7"}.items():
+        assert [group, n] in rows
+    assert "recall@1%fpr: share of AI rows scored above the cut" in result.output
+    assert "spearman_amount: Spearman's rho" in result.output
 
 
 @pytest.mark.parametrize(

@@ -4,15 +4,34 @@ from typer.testing import CliRunner
 from aidbench.catalog import Catalog
 from aidbench.cli import app
 from aidbench.detector import Detector
+from aidbench.errors import AidbError
 
 
 def test_list() -> None:
     args = ["list", "--sources", "fakes.toy", "--detector", "fakes.oracle"]
-    result = CliRunner().invoke(app, args)
+    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
-    for line in ["task toy:", "task toy-extra:", "task toy-edits:", "source toy:"]:
-        assert line in result.output
-    assert "['right', 'human', 'ai', 'noverdict']" in result.output
+    lines = [line.split() for line in result.output.splitlines()]
+    assert [line[:2] for line in lines if line[:1] == ["fakes.oracle"]] == [
+        ["fakes.oracle", version] for version in ["right", "human", "ai", "noverdict"]
+    ]
+    assert {"toy", "toy-extra", "toy-edits"} <= {line[0] for line in lines if line}
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["-t", "nope"], "no task 'nope'; tasks: wasitai"),
+        (["-t", "toy", "--sources", "fakes.missing"], "no module 'fakes.missing'"),
+        (["-t", "toy", "--detector", "nope"], "no detector 'nope'; bundled:"),
+        (["-t", "toy", "--version", "nope"], "detector fakes.oracle: no version 'nope'"),
+    ],
+)
+def test_run_mistakes(args: list[str], message: str) -> None:
+    run = ["run", "--detector", "fakes.oracle", "--device", "cpu", *args]
+    result = CliRunner().invoke(app, run)
+    assert isinstance(result.exception, AidbError)
+    assert str(result.exception).startswith(message)
 
 
 @pytest.mark.parametrize("version", ["right", "human", "ai", "noverdict"])
@@ -22,5 +41,5 @@ def test_find_version(version: str) -> None:
 
 
 def test_task_names_unique() -> None:
-    with pytest.raises(ValueError, match="two tasks named 'toy'"):
+    with pytest.raises(AidbError, match="two tasks named 'toy'"):
         Catalog(["fakes.toy", "fakes.clash"])

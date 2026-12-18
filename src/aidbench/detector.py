@@ -9,6 +9,7 @@ import polars as pl
 from pydantic import BaseModel
 
 import aidbench.detectors
+from aidbench.errors import AidbError
 
 PACKAGE = "aidbench.detectors"
 INPUTS = pl.Schema(  # what a detector sees of a row, never its labels
@@ -61,7 +62,14 @@ class Detector(ABC):
     def find(name: str, version: str | None) -> list[Detector]:
         """The detectors of a module, `aidbench.detectors.<name>` for a bare name; one version
         if given."""
-        module = importlib.import_module(name if "." in name else f"{PACKAGE}.{name}")
+        path = name if "." in name else f"{PACKAGE}.{name}"
+        try:
+            module = importlib.import_module(path)
+        except ModuleNotFoundError as e:
+            if e.name is None or not f"{path}.".startswith(f"{e.name}."):
+                raise  # a dependency of the module is missing, not the module
+            bundled = ", ".join(Detector.bundled())
+            raise AidbError(f"no detector {name!r}; bundled: {bundled}, or a dotted path") from e
         found = [
             cls()
             for cls in vars(module).values()
@@ -72,9 +80,9 @@ class Detector(ABC):
         ]
         versions = [d.meta().version for d in found]
         if len(set(versions)) < len(versions):
-            raise ValueError(f"detector {name}: duplicate versions in {versions}")
+            raise AidbError(f"detector {name}: duplicate versions in {versions}")
         if version is not None:
             found = [d for d in found if d.meta().version == version]
         if not found:
-            raise ValueError(f"detector {name}: no version {version!r}, only {versions}")
+            raise AidbError(f"detector {name}: no version {version!r}, only {versions}")
         return found

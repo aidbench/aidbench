@@ -18,6 +18,7 @@ dependencies = [
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "rich" },
     { name = "tqdm" },
     { name = "typer" },
 ]
@@ -42,6 +43,7 @@ requires-dist = [
     { name = "pyarrow", specifier = ">=21" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "rich", specifier = ">=14" },
     { name = "thinkst-zippy", marker = "extra == 'detectors'", specifier = "==0.1.3" },
     { name = "tqdm", specifier = ">=4.66" },
     { name = "typer", specifier = ">=0.20" },

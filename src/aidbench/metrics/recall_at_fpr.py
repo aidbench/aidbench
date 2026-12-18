@@ -11,6 +11,9 @@ class RecallAtFpr(Metric, frozen=True):
     def name(self) -> str:
         return f"recall@{self.fpr:.0%}fpr"
 
+    def describe(self) -> str:
+        return f"share of AI rows scored above the cut that flags {self.fpr:.0%} of human rows"
+
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         human = rows.filter(~pl.col("ai"))["score"]
         if human.is_empty():

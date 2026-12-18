@@ -9,6 +9,9 @@ class FlagRate(Metric, frozen=True):
     def name(self) -> str:
         return "flag_rate"
 
+    def describe(self) -> str:
+        return "share the detector's own verdict flags; on human rows, its false positive rate"
+
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         cells = rows.group_by("group").agg(
             n=pl.len(), value=pl.col("flag").mean(), mixed=pl.col("ai").n_unique() > 1

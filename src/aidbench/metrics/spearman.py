@@ -12,6 +12,9 @@ class Spearman(Metric, frozen=True):
     def name(self) -> str:
         return f"spearman_{self.readout}"
 
+    def describe(self) -> str:
+        return f"Spearman's rho of the detector's {self.readout} against {self.target}"
+
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         rho = pl.corr(self.readout, self.target, method="spearman").fill_nan(None)
         return rows.drop_nulls(self.readout).group_by("group").agg(n=pl.len(), value=rho)

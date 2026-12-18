@@ -1,5 +1,6 @@
 """Scores the splits of some tasks with one detector."""
 
+import logging
 from importlib.metadata import version as package_version
 
 import polars as pl
@@ -9,6 +10,8 @@ from aidbench.catalog import Catalog
 from aidbench.detector import INPUTS, READOUTS, Detector
 from aidbench.source import Source
 from aidbench.submission import Submission
+
+log = logging.getLogger(__name__)
 
 
 class Runner:
@@ -21,6 +24,7 @@ class Runner:
     def run(self, tasks: list[str]) -> Submission:
         found = [self.catalog.task(name) for name in tasks]
         splits = {(source.meta().name, task.split) for source, task in found}
+        log.info(f"{self.detector.name()} {self.detector.meta().version}: loading on {self.device}")
         self.detector.load(self.device)
         readouts, revisions = {}, {}
         for name, split in sorted(splits):
@@ -48,7 +52,7 @@ class Runner:
         )
         order = inputs["text"].str.len_bytes().arg_sort()
         size = self.detector.meta().batch_size
-        desc = f"{self.detector.name()} {self.detector.meta().version} {name}/{split}"
+        desc = f"scoring {name}/{split} with {self.detector.name()} {self.detector.meta().version}"
         parts = []
         with tqdm(total=len(inputs), desc=desc, unit="text") as bar:
             for start in range(0, len(inputs), size):

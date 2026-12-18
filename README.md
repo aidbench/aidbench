@@ -14,11 +14,32 @@ Bundled detectors, both CPU only with no model:
 
 ## Run and report
 
+`aidb list` shows the sources, tasks and detectors. A run scores the splits of its tasks and
+shows the results:
+
 ```
-aidb list
-aidb run --detector mesmer --version 4b -t gede -t editlens     # writes runs/mesmer-4b
-aidb report runs/mesmer-4b
+$ aidb run --detector slopscore -t wasitai --device cpu
+slopscore base: loading on cpu
+wasitai/test: building from wasitaigeneratedcom/ai-detector-benchmark-2026-09@aa4757f
+scoring wasitai/test with slopscore base: 100%|██████████| 1561/1561 [00:03<00:00, 478text/s]
+wrote runs/slopscore-base
+
+wasitai (wasitai/test): Texts from 66 generators and 7 humanizers with three vendors' verdicts
+
+                     slopscore base
+  group       rows     recall@1%fpr   flag_rate
+ ───────────────────────────────────────────────
+  human        389                —       0.023
+  ai           746            0.109       0.174
+  ai_edited      5            0.000       0.000
+  humanized    421            0.036       0.135
+
+recall@1%fpr: share of AI rows scored above the cut that flags 1% of human rows
+flag_rate: share the detector's own verdict flags; on human rows, its false positive rate
 ```
+
+`aidb report runs/slopscore-base runs/zippy-lzma` puts several runs side by side;
+`--format markdown` prints the tables for a pull request or a README.
 
 A run writes a submission folder: `submission.yml` and the readouts of each split it scored,
 `<source>/<split>.parquet` with `sample_id`, `score`, `flag` and `amount`. To get on the
