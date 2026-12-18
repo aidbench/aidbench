@@ -12,6 +12,7 @@ meta:
   ai_index: 1
   temperature: 1.566228609277514
   dtype: bfloat16
+  autocast: null
   max_length: 8192
   cut: 0.5
 source: wasitai

@@ -1,0 +1,22 @@
+detector: fakespot
+variant: roberta-base-v1
+meta:
+  variant: roberta-base-v1
+  version: 1
+  repo: fakespot-ai/roberta-base-ai-text-detection-v1
+  revision: f9cdb14d1f8b105f597d80fa7b56f20c6ea0e9db
+  reference: https://huggingface.co/fakespot-ai/roberta-base-ai-text-detection-v1
+  license: Apache-2.0
+  batch_size: 128
+  mixed: false
+  ai_index: 1
+  temperature: 1.0
+  dtype: float32
+  autocast: null
+  max_length: 512
+  cut: 0.5
+source: apteval
+split: test
+revision: 798c99ca81b7de709f0784f1c13d8148b64526a0
+rows: 14950
+aidbench: 0.1.0

@@ -17,6 +17,7 @@ class ModernBert(Classifier):
             ai_index=1,
             temperature=1.566228609277514,  # its detector-config.json
             dtype="bfloat16",  # as trained and shipped
+            autocast=None,
             max_length=8192,
             cut=0.5,  # decision_threshold of detector-config.json
         )

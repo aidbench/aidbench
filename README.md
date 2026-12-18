@@ -12,10 +12,19 @@ Bundled detectors:
 - `zippy`: ZipPy's LZMA compression score, CPU only;
 - `slopscore`: EQ-Bench's slop-score (overused words and trigrams, "not X, but Y" patterns), CPU
   only;
-- `rasbt`: rasbt's ModernBERT-base classifier, P(AI).
+- sequence classifiers on the HF hub, each giving P(AI):
+  - `rasbt`: ModernBERT-base trained on rasbt/human-vs-ai-50k;
+  - `tmr`: RoBERTa-base trained on RAID;
+  - `modernbert_detect`: ModernBERT-base trained on MAGE and RAID (Drayson et al.);
+  - `vanguard`: ModernBERT-large (Team DACTYL, PAN-CLEF 2026);
+  - `radar`: RoBERTa-large trained against a paraphraser (Hu et al., NeurIPS 2023);
+  - `proselens`: ModernBERT-large (IdeaLens authors);
+  - `fakespot`: Mozilla's RoBERTa-base, after its markdown cleanup;
+  - `tabularis`: ModernBERT-base trained on RAID and six more sets.
 
-A detector that is a sequence classifier on the HF hub subclasses `aidbench.classifier.Classifier`
-and gives only its meta: weights, temperature, maximum length and cut.
+Such a detector subclasses `aidbench.classifier.Classifier` and gives its meta (weights,
+temperature, precision, maximum length, cut), plus `clean(text)` when its authors preprocess
+the text.
 
 ## Run and report
 

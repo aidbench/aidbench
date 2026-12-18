@@ -1,0 +1,22 @@
+detector: vanguard
+variant: modernbert-large
+meta:
+  variant: modernbert-large
+  version: 1
+  repo: ShantanuT01/vanguard-ai-text-detector
+  revision: 823061be63b90f2b42f64ac1e1f82772e872533b
+  reference: https://huggingface.co/ShantanuT01/vanguard-ai-text-detector
+  license: MIT
+  batch_size: 64
+  mixed: false
+  ai_index: 0
+  temperature: 1.0
+  dtype: float32
+  autocast: null
+  max_length: 512
+  cut: 0.5
+source: wasitai
+split: test
+revision: 5ee5042b5aa79fdfd8a8681d69300f0b70d34749
+rows: 1561
+aidbench: 0.1.0

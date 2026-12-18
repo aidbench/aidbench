@@ -92,11 +92,11 @@ class Report:
         for task, cells in Report.tasks(results):
             heads, wide = self.wide(task, cells)
             table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
-            table.add_column("detector", no_wrap=True)
+            table.add_column("detector")  # a narrow terminal wraps it, never the metrics
             previous = None
-            for metric, scope in heads:  # a narrow terminal folds the headers, never the numbers
+            for metric, scope in heads:
                 label = Text(f"{'' if metric == previous else metric}\n{scope.replace(ALL, '')}")
-                table.add_column(label, justify="right", overflow="fold")
+                table.add_column(label, justify="right", no_wrap=True)
                 previous = metric
             for run, *values in wide.rows():
                 table.add_row(Text(run), *[Report.cell(v) for v in values])
