@@ -38,6 +38,7 @@ class DetectorMeta(BaseModel, frozen=True):
     reference: str  # a paper or a model card
     license: str  # of the weights
     batch_size: int
+    mixed: bool  # whether its verdict can say mixed; a binary one says only human or ai
 
 
 class Detector(ABC):

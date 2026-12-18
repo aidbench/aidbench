@@ -3,6 +3,7 @@
 import polars as pl
 from pydantic import BaseModel
 
+from aidbench.detector import DetectorMeta
 from aidbench.metric import Metric
 
 SCOPE = pl.Enum(["all", "human", "edited", "generated"])  # `all`, or the rows of one `cls`
@@ -15,9 +16,11 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
     metrics: list[Metric]
     where: pl.Expr = pl.lit(True)  # the rows of the split on the task
 
-    def evaluate(self, rows: pl.DataFrame, readouts: pl.DataFrame) -> pl.DataFrame:
+    def evaluate(
+        self, rows: pl.DataFrame, readouts: pl.DataFrame, detector: DetectorMeta
+    ) -> pl.DataFrame:
         """`RESULTS` of a split's rows and a detector's readouts, joined on `sample_id`: the
-        metrics in the task's order, each by scope."""
+        metrics that apply to the detector, in the task's order, each by scope."""
         joined = rows.filter(self.where).join(readouts, on="sample_id", how="left", validate="1:1")
         unscored = joined["score"].null_count()
         if unscored:
@@ -29,5 +32,6 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
             .cast(RESULTS)
             .sort("scope")
             for metric in self.metrics
+            if metric.applies(detector)
         ]
         return pl.concat(parts).drop_nulls("value")

@@ -103,4 +103,7 @@ class Runner:
                 f"gave {len(out)} rows of {out.columns}"
             )
         nulls = [pl.lit(None, t).alias(c) for c, t in READOUTS.items() if c not in out.columns]
-        return out.with_columns(nulls).select(READOUTS.names()).cast(READOUTS)
+        out = out.with_columns(nulls).select(READOUTS.names()).cast(READOUTS)
+        if not self.detector.meta().mixed and (out["verdict"] == "mixed").any():
+            raise ValueError(f"{self.detector.name()}: says mixed, but its meta has mixed=False")
+        return out

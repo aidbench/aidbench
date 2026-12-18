@@ -23,6 +23,7 @@ class Zippy(Detector):
             reference="https://pypi.org/project/thinkst-zippy/0.1.3/",
             license="MIT",
             batch_size=256,
+            mixed=False,
             preset=4,
             chunk_size=1500,
         )

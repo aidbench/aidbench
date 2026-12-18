@@ -10,6 +10,7 @@ from rich.table import Table
 from rich.text import Text
 
 from aidbench.catalog import Catalog
+from aidbench.detector import DetectorMeta
 from aidbench.results import Readouts
 from aidbench.task import RESULTS
 
@@ -60,7 +61,8 @@ class Report:
                     )
                     stale.add(key)
                     continue
-                results = task.evaluate(rows[key], splits[key].frame)
+                meta = DetectorMeta.model_validate(stamp.meta)
+                results = task.evaluate(rows[key], splits[key].frame, meta)
                 labels = {"task": name, "detector": detector, "variant": variant}
                 parts.append(
                     results.select(*[pl.lit(v).alias(k) for k, v in labels.items()], *RESULTS)

@@ -14,6 +14,7 @@ COMMON = DetectorMeta(
     reference="tests",
     license="Apache-2.0",
     batch_size=2,
+    mixed=True,
 )
 
 
@@ -35,7 +36,7 @@ class Right(Oracle, Detector):
 
 class CallsHuman(Oracle, Detector):
     def meta(self) -> DetectorMeta:
-        return COMMON.model_copy(update={"variant": "human"})
+        return COMMON.model_copy(update={"variant": "human", "mixed": False})
 
     def readout(self, cls: str, share: str) -> dict[str, float | str]:
         return {"score": 0.0, "verdict": "human", "amount": 0.0}
@@ -43,7 +44,7 @@ class CallsHuman(Oracle, Detector):
 
 class CallsAi(Oracle, Detector):
     def meta(self) -> DetectorMeta:
-        return COMMON.model_copy(update={"variant": "ai"})
+        return COMMON.model_copy(update={"variant": "ai", "mixed": False})
 
     def readout(self, cls: str, share: str) -> dict[str, float | str]:
         return {"score": 1.0, "verdict": "ai", "amount": 1.0}

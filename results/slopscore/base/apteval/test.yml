@@ -8,6 +8,7 @@ meta:
   reference: https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514
   license: MIT
   batch_size: 256
+  mixed: false
   weights:
     words: 0.6
     contrast: 0.25

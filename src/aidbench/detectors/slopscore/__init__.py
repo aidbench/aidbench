@@ -26,6 +26,7 @@ class SlopScore(Detector):
             reference="https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514",
             license="MIT",
             batch_size=256,
+            mixed=False,
             weights={"words": 0.6, "contrast": 0.25, "trigrams": 0.15},
             ranges={
                 "words": (2.1214882577844882, 43.924784489934034),

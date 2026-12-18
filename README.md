@@ -8,9 +8,14 @@ pip install aidbench               # sources, tasks, runner, report
 pip install "aidbench[detectors]"  # plus the bundled open detectors
 ```
 
-Bundled detectors, both CPU only with no model:
-- `zippy`: ZipPy's LZMA compression score;
-- `slopscore`: EQ-Bench's slop-score (overused words and trigrams, "not X, but Y" patterns).
+Bundled detectors:
+- `zippy`: ZipPy's LZMA compression score, CPU only;
+- `slopscore`: EQ-Bench's slop-score (overused words and trigrams, "not X, but Y" patterns), CPU
+  only;
+- `rasbt`: rasbt's ModernBERT-base classifier, P(AI).
+
+A detector that is a sequence classifier on the HF hub subclasses `aidbench.classifier.Classifier`
+and gives only its meta: weights, temperature, maximum length and cut.
 
 ## Run and report
 
@@ -26,10 +31,10 @@ scoring wasitai/test with slopscore base: 100%|██████████| 1
 
 wasitai (wasitai/test, 389 human, 5 edited, 1,167 generated)
 
-                 auroc  tpr@1%fpr             flagged                        f1
+                 auroc  tpr@1%fpr             flagged
  detector                  edited  generated    human  edited  generated
- ──────────────────────────────────────────────────────────────────────────────
- slopscore base  0.669      0.000      0.082    0.023   0.000      0.160  0.236
+ ───────────────────────────────────────────────────────────────────────
+ slopscore base  0.669      0.000      0.082    0.023   0.000      0.160
 ```
 
 A row per detector variant, a column per metric; a metric that differs by class has a column
@@ -38,8 +43,8 @@ per class (`cls`: human, edited, generated) under it.
 - `auroc`: the chance an AI row (edited or generated) outscores a human row.
 - `tpr@1%fpr`: the share of AI rows above the cut that flags 1% of the task's humans.
 - `flagged`: the share the detector's own verdict doesn't call human; on humans, its FPR.
-- `f1`: macro-F1 of the three-way verdict (human, mixed, ai) against human, edited, generated.
-  A binary detector never says mixed, so its edited class counts zero.
+- `f1`: macro-F1 of the three-way verdict (human, mixed, ai) against human, edited, generated;
+  only for a detector whose meta has `mixed=True`, a dash for a binary one.
 
 `aidb report` puts every result side by side, or those of the folders it is given;
 `--format markdown` prints the tables for a pull request or a README.
@@ -77,6 +82,7 @@ class Mine(Detector):
             reference="https://...",
             license="mit",
             batch_size=32,
+            mixed=False,  # True when its verdict can say mixed
         )
 
     def load(self, device: str) -> None: ...

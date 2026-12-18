@@ -5,6 +5,8 @@ from abc import ABC, abstractmethod
 import polars as pl
 from pydantic import BaseModel
 
+from aidbench.detector import DetectorMeta
+
 NONE = pl.DataFrame(schema={"scope": pl.String, "n": pl.Int64, "value": pl.Float64})
 
 
@@ -16,3 +18,7 @@ class Metric(BaseModel, ABC, frozen=True):
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         """`scope`, `n`, `value` from a task's rows with readouts: a row with scope `all`, or
         a row per `cls`."""
+
+    def applies(self, detector: DetectorMeta) -> bool:
+        """Whether the metric means anything for the detector; a report shows a dash if not."""
+        return True

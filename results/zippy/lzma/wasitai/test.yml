@@ -8,6 +8,7 @@ meta:
   reference: https://pypi.org/project/thinkst-zippy/0.1.3/
   license: MIT
   batch_size: 256
+  mixed: false
   preset: 4
   chunk_size: 1500
 source: wasitai

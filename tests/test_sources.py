@@ -4,6 +4,7 @@ import pytest
 from polars.testing import assert_frame_equal
 
 from aidbench.catalog import Catalog
+from aidbench.detector import DetectorMeta
 from aidbench.schema import Schema
 
 CATALOG = Catalog([])
@@ -49,6 +50,16 @@ def test_evaluate(name: str) -> None:
             "amount": rng.random(len(rows)),
         }
     )
-    results = task.evaluate(rows, readouts)
+    three_way = DetectorMeta(
+        variant="random",
+        version=1,
+        repo=None,
+        revision=None,
+        reference="tests",
+        license="Apache-2.0",
+        batch_size=1,
+        mixed=True,
+    )
+    results = task.evaluate(rows, readouts, three_way)
     assert set(results["metric"]) == {metric.name() for metric in task.metrics}
     assert results["value"].is_between(-1, 1).all()

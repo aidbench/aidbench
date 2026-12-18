@@ -3,7 +3,11 @@ import pytest
 
 from aidbench.detector import INPUTS, READOUTS, Detector
 
-DETECTORS = [d for name in Detector.bundled() for d in Detector.find(name, None)]
+DETECTORS = [  # one with weights downloads them
+    pytest.param(d, marks=pytest.mark.network) if d.meta().repo else d
+    for name in Detector.bundled()
+    for d in Detector.find(name, None)
+]
 ROWS = pl.DataFrame(
     {
         "source": ["tests", "tests"],

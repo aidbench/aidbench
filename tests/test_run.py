@@ -40,7 +40,8 @@ def test_report_format(results: Path, format: str) -> None:
     lines = [line.replace("|", " ").split() for line in result.output.splitlines()]
     right = ["fakes.oracle", "right", *["1.000"] * 3, "0.000", *["1.000"] * 3]
     assert right in [line[:9] for line in lines]
-    assert ["fakes.oracle", "ai"] in [line[:2] for line in lines]
+    binary = ["fakes.oracle", "ai", "0.500", "0.000", "0.000", *["1.000"] * 3, "—"]  # no f1
+    assert binary in lines
     assert "toy (toy/test, 4 human, 2 edited, 1 generated)\n" in result.output
     assert "toy-edits (toy/test, 7 rows)\n" in result.output
 
@@ -62,8 +63,8 @@ def test_report_format(results: Path, format: str) -> None:
         ("noverdict", "toy", "human", "flagged", None),
         ("noverdict", "toy", "generated", "tpr@1%fpr", 1.0),
         ("right", "toy", "all", "f1", 1.0),
-        ("ai", "toy", "all", "f1", 2 / 8 / 3),
-        ("human", "toy", "all", "f1", 8 / 11 / 3),
+        ("ai", "toy", "all", "f1", None),  # a binary detector
+        ("human", "toy", "all", "f1", None),
         ("noverdict", "toy", "all", "f1", None),
         ("right", "toy-edits", "all", "spearman_amount", 1.0),
         ("noverdict", "toy-edits", "all", "spearman_amount", None),
