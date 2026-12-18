@@ -8,6 +8,8 @@ pip install aidbench               # sources, tasks, runner, report
 pip install "aidbench[detectors]"  # plus the bundled open detectors
 ```
 
+Bundled detectors: `zippy`, ZipPy's LZMA compression score (CPU only, no model).
+
 ## Run and report
 
 ```
