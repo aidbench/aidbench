@@ -5,6 +5,7 @@ that logit."""
 import re
 
 import numpy as np
+import torch
 
 from aidbench.classifier import Classifier, ClassifierMeta
 
@@ -52,7 +53,7 @@ class Mage(Classifier):
             cut=3.08583984375,  # `detect`: machine when -logits[0] < -3.0858
         )
 
-    def load(self, device: str) -> None:
+    def load(self, device: torch.device) -> None:
         from cleantext import clean
         from sacremoses import MosesPunctNormalizer
 

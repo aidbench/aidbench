@@ -4,8 +4,8 @@ A benchmark for AI-generated text detectors: eval sets in one schema, tasks on t
 and submissions for a shared leaderboard.
 
 ```
-pip install aidbench               # sources, tasks, runner, report
-pip install "aidbench[detectors]"  # plus the bundled open detectors
+pip install aidbench               # sources, tasks, runner, report, the classifiers
+pip install "aidbench[detectors]"  # plus the libraries of the other bundled detectors
 ```
 
 Bundled detectors:
@@ -41,10 +41,10 @@ stale: stamps leave out fields at their default.
 shows the results:
 
 ```
-$ aidb run --detector slopscore -t wasitai --device cpu
+$ aidb run --detector slopscore -t wasitai
 wasitai/test: loading aidbench/data@5ee5042
 results/slopscore/base/wasitai/test: not scored yet, scoring
-slopscore base: loading on cpu
+slopscore base: loading on cuda
 scoring wasitai/test with slopscore base: 100%|██████████| 1561/1561 [00:03<00:00, 478text/s]
 
 wasitai (wasitai/test, 389 human, 5 edited, 1,167 generated)
@@ -68,6 +68,14 @@ metric, its first column; in every other column the best three are in bold.
 `aidb report` puts every result side by side, or those of the folders it is given;
 `--format markdown` prints the tables for a pull request or a README.
 
+A run uses the first GPU, or the CPU when there is none (`ACCELERATE_USE_CPU=1` forces it). On
+more GPUs, a copy of the model on each scores its share of the batches, with the same
+readouts:
+
+```
+accelerate launch --num_processes 2 -m aidbench run --detector desklib -t wasitai
+```
+
 ## Results
 
 A run writes the readouts of each split it scores into `results/`, the official results:
@@ -88,6 +96,7 @@ A module with one `Detector` class per variant:
 
 ```python
 import polars as pl
+import torch
 from aidbench.detector import Detector, DetectorMeta
 
 
@@ -104,7 +113,7 @@ class Mine(Detector):
             mixed=False,  # True when its verdict can say mixed
         )
 
-    def load(self, device: str) -> None: ...
+    def load(self, device: torch.device) -> None: ...
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
         """`score` per row, higher is more AI; `verdict` (human, mixed or ai) and `amount`

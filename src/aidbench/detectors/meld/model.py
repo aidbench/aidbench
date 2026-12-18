@@ -63,7 +63,9 @@ class MeldModel(nn.Module):
 
 
 class Scorer:
-    def __init__(self, repo: str, revision: str, window: int, batch: int, device: str) -> None:
+    def __init__(
+        self, repo: str, revision: str, window: int, batch: int, device: torch.device
+    ) -> None:
         self.window = window  # tokens of a window, with CLS and SEP
         self.batch = batch  # windows per forward pass
         self.device = device

@@ -1,6 +1,10 @@
 """Desklib v1.01: DeBERTa-v3-large trained on RAID, mean pooling and one logit, P(AI)."""
 
+import torch
+from transformers import AutoTokenizer
+
 from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.detectors.desklib.model import DesklibModel
 
 
 class Desklib(Classifier):
@@ -22,15 +26,9 @@ class Desklib(Classifier):
             cut=0.5,  # predict_single_text(threshold=0.5)
         )
 
-    def load(self, device: str) -> None:
+    def load(self, device: torch.device) -> None:
         """Its card's own model class, not an `AutoModelForSequenceClassification`."""
-        from transformers import AutoTokenizer, PreTrainedTokenizerBase
-
-        from aidbench.detectors.desklib.model import DesklibModel
-
         meta = self.meta()
         self.device = device
-        self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision
-        )
+        self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
         self.model = DesklibModel(meta.repo, meta.revision).to(device).eval()

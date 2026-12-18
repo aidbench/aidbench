@@ -1,6 +1,7 @@
 """Detectors that read the answer from a toy text; one class per variant."""
 
 import polars as pl
+import torch
 
 from aidbench.detector import Detector, DetectorMeta
 
@@ -19,7 +20,7 @@ COMMON = DetectorMeta(
 
 
 class Oracle:
-    def load(self, device: str) -> None:
+    def load(self, device: torch.device) -> None:
         pass
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:

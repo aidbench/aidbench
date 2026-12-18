@@ -2,8 +2,10 @@
 text's score the mean of its top tokens'. AI above the 1% FPR cut of its `meld_config.json`."""
 
 import polars as pl
+import torch
 
 from aidbench.detector import Detector, DetectorMeta
+from aidbench.detectors.meld.model import Scorer
 
 
 class MeldMeta(DetectorMeta, frozen=True):
@@ -26,9 +28,7 @@ class Meld(Detector):
             max_length=2048,
         )
 
-    def load(self, device: str) -> None:
-        from aidbench.detectors.meld.model import Scorer
-
+    def load(self, device: torch.device) -> None:
         meta = self.meta()
         self.scorer = Scorer(meta.repo, meta.revision, meta.max_length, meta.batch_size, device)
 

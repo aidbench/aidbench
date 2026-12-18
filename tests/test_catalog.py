@@ -28,7 +28,7 @@ def test_list() -> None:
     ],
 )
 def test_run_mistakes(args: list[str], message: str) -> None:
-    run = ["run", "--detector", "fakes.oracle", "--device", "cpu", *args]
+    run = ["run", "--detector", "fakes.oracle", *args]
     result = CliRunner().invoke(app, run)
     assert isinstance(result.exception, AidbError)
     assert str(result.exception).startswith(message)

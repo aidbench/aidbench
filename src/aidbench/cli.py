@@ -5,7 +5,12 @@ import logging
 from pathlib import Path
 from typing import Annotated, Literal
 
+import datasets
+import huggingface_hub
+import transformers
 import typer
+from accelerate import PartialState
+from accelerate.utils import parse_flag_from_env
 from rich import box
 from rich.console import Console
 from rich.table import Column, Table
@@ -38,18 +43,25 @@ def main() -> None:
     try:
         app()
     except AidbError as e:
-        Console(stderr=True, highlight=False).print(f"error: {e}", style="red", markup=False)
+        if PartialState().is_main_process:  # every rank raises it alike
+            Console(stderr=True, highlight=False).print(f"error: {e}", style="red", markup=False)
         raise SystemExit(1) from None
 
 
 @app.callback()
 def progress() -> None:
-    """Progress lines of the library on stderr, its own logger only."""
+    """Progress lines of the library on stderr, its own logger only, the main process's only."""
     handler = logging.StreamHandler()  # the stderr of this call, so a new one per call
     handler.setFormatter(logging.Formatter("%(message)s"))
     log = logging.getLogger("aidbench")
     log.handlers = [handler]
     log.setLevel(logging.INFO)
+    # the first PartialState sets it for all; `accelerate launch --cpu` sets the flag
+    if not PartialState(cpu=parse_flag_from_env("ACCELERATE_USE_CPU")).is_main_process:
+        log.setLevel(logging.WARNING)
+        huggingface_hub.utils.disable_progress_bars()
+        datasets.disable_progress_bars()
+        transformers.logging.set_verbosity_error()
 
 
 def listing(*headers: str) -> Table:
@@ -139,7 +151,6 @@ def run(
         str | None, typer.Option(metavar="VARIANT", help="one variant; all when left out")
     ] = None,
     sources: Sources = None,
-    device: Annotated[str, typer.Option(metavar="DEVICE", help="cuda, cpu, ...")] = "cuda",
     results: Annotated[
         Path,
         typer.Option(metavar="DIR", help="reads and writes DIR/<detector>/<variant>"),
@@ -154,9 +165,15 @@ def run(
     readouts in the results folder, then shows the results."""
     console = Console(highlight=False)
     catalog = Catalog(sources or [])
+    state = PartialState()
     readouts = []
-    for found in Detector.find(detector, variant):
-        readouts += Runner(found, catalog, device, results, rescore).run(task)
+    try:
+        for found in Detector.find(detector, variant):
+            readouts += Runner(found, catalog, state, results, rescore).run(task)
+    finally:
+        state.destroy_process_group()
+    if not state.is_main_process:
+        return
     console.print()
     reporter = Report(catalog)
     reporter.show(reporter.results(readouts, task), console)

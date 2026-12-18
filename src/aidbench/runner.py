@@ -5,6 +5,8 @@ from importlib.metadata import version as package_version
 from pathlib import Path
 
 import polars as pl
+from accelerate import PartialState
+from accelerate.utils import gather_object
 from tqdm import tqdm
 
 from aidbench.catalog import Catalog
@@ -20,13 +22,13 @@ class Runner:
         self,
         detector: Detector,
         catalog: Catalog,
-        device: str,
+        state: PartialState,
         results: Path,
         rescore: bool,
     ) -> None:
         self.detector = detector
         self.catalog = catalog
-        self.device = device
+        self.state = state  # this process among those of `accelerate launch`, or the only one
         self.results = results
         self.rescore = rescore  # even the splits whose readouts are current
         self.label = f"{detector.name()} {detector.meta().variant}"
@@ -40,9 +42,11 @@ class Runner:
         out = []
         for name, split in splits:
             source = self.catalog.source(name)
-            rows = source.load(split)
+            with self.state.main_process_first():  # a build or a download runs once
+                rows = source.load(split)
             fresh = self.stamp(source, split, len(rows))
             path = fresh.path(self.results, "yml")
+            # all ranks read it before this split's gather, main writes after: they decide alike
             reason = (
                 "--rescore"
                 if self.rescore
@@ -56,11 +60,15 @@ class Runner:
                 continue
             log.info(f"{path.with_suffix('')}: {reason}, scoring")
             if not self.loaded:
-                log.info(f"{self.label}: loading on {self.device}")
-                self.detector.load(self.device)
+                ranks = self.state.num_processes
+                where = f"{ranks} processes, a copy each" if ranks > 1 else self.state.device
+                log.info(f"{self.label}: loading on {where}")
+                with self.state.main_process_first():  # its weights download once
+                    self.detector.load(self.state.device)  # ty: ignore[invalid-argument-type]
                 self.loaded = True
             readouts = Readouts(stamp=fresh, frame=self.readouts(rows, name, split))
-            readouts.save(self.results)
+            if self.state.is_main_process:
+                readouts.save(self.results)
             out.append(readouts)
         return out
 
@@ -79,21 +87,25 @@ class Runner:
         )
 
     def readouts(self, rows: pl.DataFrame, source: str, split: str) -> pl.DataFrame:
-        """`sample_id` and `READOUTS` of a split's rows, scored in length-sorted batches."""
+        """`sample_id` and `READOUTS` of a split's rows, each rank scoring every Nth batch."""
         inputs = rows.select(
             source=pl.lit(source), split=pl.lit(split), sample_id="sample_id", text="text"
         ).cast(INPUTS)
         order = inputs["text"].str.len_bytes().arg_sort()
         size = self.detector.meta().batch_size
+        batches = [order[start : start + size] for start in range(0, len(inputs), size)]
+        ranks = self.state.num_processes
         desc = f"scoring {source}/{split} with {self.label}"
+        main = self.state.is_main_process
         parts = []
-        with tqdm(total=len(inputs), desc=desc, unit="text") as bar:
-            for start in range(0, len(inputs), size):
-                batch = inputs[order[start : start + size]]
-                parts.append(self.check(self.detector.predict(batch), len(batch)))
-                bar.update(len(batch))
-        scored = pl.concat(parts).insert_column(0, inputs["sample_id"].gather(order))
-        return scored.with_columns(row=order).sort("row").drop("row")
+        with tqdm(total=len(inputs), desc=desc, unit="text", disable=not main) as bar:
+            for step, batch in enumerate(batches[self.state.process_index :: ranks]):
+                out = self.check(self.detector.predict(inputs[batch]), len(batch))
+                out = out.insert_column(0, inputs["sample_id"].gather(batch))
+                parts.append(out.with_columns(row=batch))
+                # the main bar counts every rank's batch of this step
+                bar.update(sum(len(b) for b in batches[step * ranks : (step + 1) * ranks]))
+        return pl.concat(gather_object(parts)).sort("row").drop("row")
 
     def check(self, out: pl.DataFrame, n: int) -> pl.DataFrame:
         """A `predict` answer for `n` rows as `READOUTS`; `verdict` and `amount` may be absent."""

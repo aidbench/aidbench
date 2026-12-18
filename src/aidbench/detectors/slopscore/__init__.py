@@ -3,8 +3,10 @@
 from typing import Literal
 
 import polars as pl
+import torch
 
 from aidbench.detector import Detector, DetectorMeta
+from aidbench.detectors.slopscore.model import Scorer
 
 type Part = Literal["words", "contrast", "trigrams"]
 
@@ -37,10 +39,8 @@ class SlopScore(Detector):
             contrast_stages=[1],
         )
 
-    def load(self, device: str) -> None:
+    def load(self, device: torch.device) -> None:
         """Ignores `device`: regexes and set lookups on the CPU."""
-        from aidbench.detectors.slopscore.model import Scorer
-
         meta = self.meta()
         self.cut = meta.cut
         self.scorer = Scorer(dict(meta.weights), dict(meta.ranges))

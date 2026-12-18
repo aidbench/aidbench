@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import polars as pl
@@ -17,7 +20,7 @@ SOURCES = ["--sources", "fakes.toy"]
 def results(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("results")
     run = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", *SOURCES]
-    result = CliRunner().invoke(app, [*run, "--device", "cpu", "--results", str(root)])
+    result = CliRunner().invoke(app, [*run, "--results", str(root)])
     assert result.exit_code == 0, result.output
     assert f"all results: aidb report {root}" in result.output
     return root
@@ -107,7 +110,7 @@ RUN = ["run", "--detector", "fakes.oracle", "--variant", "right", "-t", "toy-ext
 
 
 def test_results_layout(tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, [*RUN, "--device", "cpu", "--results", str(tmp_path)])
+    result = CliRunner().invoke(app, [*RUN, "--results", str(tmp_path)])
     assert result.exit_code == 0, result.output
     files = [p for p in tmp_path.rglob("*") if p.is_file()]
     assert sorted(p.relative_to(tmp_path).as_posix() for p in files) == [
@@ -140,7 +143,7 @@ def test_results_layout(tmp_path: Path) -> None:
 def test_reuse(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, edit: dict, args: list[str], message: str
 ) -> None:
-    run = [*RUN, "--device", "cpu", "--results", str(tmp_path)]
+    run = [*RUN, "--results", str(tmp_path)]
     path = tmp_path / "fakes.oracle/right/toy/extra"
     assert CliRunner().invoke(app, run).exit_code == 0
     assert f"{path}: not scored yet, scoring" in caplog.messages
@@ -151,4 +154,21 @@ def test_reuse(
     caplog.clear()
     assert CliRunner().invoke(app, [*run, *args]).exit_code == 0
     assert f"{path}: {message}" in caplog.messages
-    assert any("loading on cpu" in m for m in caplog.messages) == message.endswith("scoring")
+    assert any("loading on" in m for m in caplog.messages) == message.endswith("scoring")
+
+
+def test_launch(results: Path, tmp_path: Path) -> None:
+    """Two processes on uneven shares write what one does, and say it once."""
+    run = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", *SOURCES]
+    launch = [sys.executable, "-m", "accelerate.commands.launch", "--cpu", "--num_processes", "2"]
+    command = [*launch, "-m", "aidbench", *run, "--results", str(tmp_path)]
+    env = os.environ | {"PYTHONPATH": str(Path(__file__).parent)}
+    first = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+    assert first.stdout.count("toy (toy/test") == 1
+    assert first.stderr.count("not scored yet, scoring") == 4
+    for path in results.rglob("*.parquet"):
+        launched = tmp_path / path.relative_to(results)
+        assert_frame_equal(pl.read_parquet(launched), pl.read_parquet(path))
+    second = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+    assert second.stderr.count("current, reusing 7 readouts") == 4
+    assert "scoring" not in second.stderr

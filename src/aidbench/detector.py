@@ -6,6 +6,7 @@ import pkgutil
 from abc import ABC, abstractmethod
 
 import polars as pl
+import torch
 from pydantic import BaseModel
 
 import aidbench.detectors
@@ -46,8 +47,9 @@ class Detector(ABC):
     def meta(self) -> DetectorMeta: ...
 
     @abstractmethod
-    def load(self, device: str) -> None:
-        """Loads the model; heavy imports go here, so listing detectors stays cheap."""
+    def load(self, device: torch.device) -> None:
+        """Loads the model on this process's device; under `accelerate launch` every GPU holds a
+        copy. Imports of the detector's own libraries go here, so listing detectors stays cheap."""
 
     @abstractmethod
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:

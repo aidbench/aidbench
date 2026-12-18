@@ -5,6 +5,12 @@ from abc import abstractmethod
 
 import numpy as np
 import polars as pl
+import torch
+from transformers import (
+    AutoModelForSequenceClassification,
+    AutoTokenizer,
+    PreTrainedTokenizerBase,
+)
 
 from aidbench.detector import Detector, DetectorMeta
 
@@ -25,14 +31,7 @@ class Classifier(Detector):
     @abstractmethod
     def meta(self) -> ClassifierMeta: ...
 
-    def load(self, device: str) -> None:
-        import torch
-        from transformers import (
-            AutoModelForSequenceClassification,
-            AutoTokenizer,
-            PreTrainedTokenizerBase,
-        )
-
+    def load(self, device: torch.device) -> None:
         meta = self.meta()
         self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
@@ -61,8 +60,6 @@ class Classifier(Detector):
         return e[:, meta.ai_index] / e.sum(axis=1)
 
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        import torch
-
         meta = self.meta()
         enc = self.tokenizer(
             [self.clean(text) for text in rows["text"]],
@@ -72,7 +69,7 @@ class Classifier(Detector):
             return_tensors="pt",
         ).to(self.device)
         autocast = torch.autocast(
-            self.device.split(":")[0],
+            self.device.type,
             dtype=getattr(torch, meta.autocast or meta.dtype),
             enabled=meta.autocast is not None,
         )

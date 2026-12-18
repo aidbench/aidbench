@@ -4,6 +4,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 
 import polars as pl
+import torch
 
 from aidbench.detector import Detector, DetectorMeta
 
@@ -28,7 +29,7 @@ class Zippy(Detector):
             chunk_size=1500,
         )
 
-    def load(self, device: str) -> None:
+    def load(self, device: torch.device) -> None:
         """Ignores `device`: chunks are compressed on CPU threads, as LZMA frees the GIL."""
         from aidbench.detectors.zippy.model import Scorer
 
