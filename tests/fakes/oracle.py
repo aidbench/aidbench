@@ -1,0 +1,56 @@
+"""Detectors that read the answer from a toy text; one class per version."""
+
+import polars as pl
+
+from aidbench.detector import Detector, DetectorMeta
+
+COMMON = DetectorMeta(
+    version="right",
+    repo=None,
+    revision=None,
+    reference="tests",
+    license="Apache-2.0",
+    batch_size=2,
+)
+
+
+class Oracle:
+    def load(self, device: str) -> None:
+        pass
+
+    def predict(self, texts: list[str]) -> pl.DataFrame:
+        return pl.DataFrame([self.readout(*t.split()) for t in texts])
+
+    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
+        return {"score": float(share), "flag": cls != "human", "amount": float(share)}
+
+
+class Right(Oracle, Detector):
+    def meta(self) -> DetectorMeta:
+        return COMMON
+
+
+class CallsHuman(Oracle, Detector):
+    def meta(self) -> DetectorMeta:
+        return COMMON.model_copy(update={"version": "human"})
+
+    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
+        return {"score": 0.0, "flag": False, "amount": 0.0}
+
+
+class CallsAi(Oracle, Detector):
+    def meta(self) -> DetectorMeta:
+        return COMMON.model_copy(update={"version": "ai"})
+
+    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
+        return {"score": 1.0, "flag": True, "amount": 1.0}
+
+
+class NoVerdict(Oracle, Detector):
+    """Ranks as `Right` does and ships no verdict and no amount."""
+
+    def meta(self) -> DetectorMeta:
+        return COMMON.model_copy(update={"version": "noverdict"})
+
+    def readout(self, cls: str, share: str) -> dict[str, float | bool]:
+        return {"score": float(share)}

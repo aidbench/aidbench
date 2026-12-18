@@ -1,0 +1,53 @@
+"""A source built locally: each row's text is its class and its share of AI words."""
+
+import polars as pl
+from datasets import Dataset
+
+from aidbench.metrics.flag_rate import FlagRate
+from aidbench.metrics.recall_at_fpr import RecallAtFpr
+from aidbench.metrics.spearman import Spearman
+from aidbench.source import Source, SourceMeta
+from aidbench.task import Task
+
+ROWS = [("human", 0.0)] * 4 + [("edited", 0.25), ("edited", 0.5), ("generated", 1.0)]
+
+
+class Toy(Source):
+    def meta(self) -> SourceMeta:
+        return SourceMeta(
+            name="toy",
+            description="tests",
+            upstream="tests",
+            revision=None,
+            license="Apache-2.0",
+            citation="",
+            splits=["test", "extra"],
+            cached=False,
+        )
+
+    def columns(self) -> pl.Schema:
+        return pl.Schema({"distance": pl.Float32})
+
+    def build(self, split: str) -> Dataset:
+        return Dataset.from_dict(
+            {
+                "sample_id": [f"toy:{split}:{i}" for i in range(len(ROWS))],
+                "text": [f"{cls} {share}" for cls, share in ROWS],
+                "cls": [cls for cls, _ in ROWS],
+                "condition": [cls for cls, _ in ROWS],
+                "distance": [share for _, share in ROWS],
+            }
+        )
+
+    def tasks(self) -> list[Task]:
+        rates = [RecallAtFpr(fpr=0.01), FlagRate()]
+        return [
+            Task(name="toy", split="test", group=pl.col("condition"), metrics=rates),
+            Task(name="toy-extra", split="extra", group=pl.col("condition"), metrics=rates),
+            Task(
+                name="toy-edits",
+                split="test",
+                group=pl.lit("all"),
+                metrics=[Spearman(readout="amount", target="distance")],
+            ),
+        ]

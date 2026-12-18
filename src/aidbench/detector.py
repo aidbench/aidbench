@@ -1,0 +1,72 @@
+"""A detector: its settings in a pydantic meta, and its readouts for a batch of texts."""
+
+import importlib
+import inspect
+import pkgutil
+from abc import ABC, abstractmethod
+
+import polars as pl
+from pydantic import BaseModel
+
+import aidbench.detectors
+
+PACKAGE = "aidbench.detectors"
+READOUTS = pl.Schema(
+    {
+        "score": pl.Float32,  # ranks texts, higher is more AI
+        "flag": pl.Boolean,  # the detector's own verdict; null when it ships none
+        "amount": pl.Float32,  # its predicted share of AI text; null when it has none
+    }
+)
+
+
+class DetectorMeta(BaseModel, frozen=True):
+    version: str
+    repo: str | None  # the weights on HF
+    revision: str | None  # the weights revision
+    reference: str  # a paper or a model card
+    license: str  # of the weights
+    batch_size: int
+
+
+class Detector(ABC):
+    @abstractmethod
+    def meta(self) -> DetectorMeta: ...
+
+    @abstractmethod
+    def load(self, device: str) -> None:
+        """Loads the model; heavy imports go here, so listing detectors stays cheap."""
+
+    @abstractmethod
+    def predict(self, texts: list[str]) -> pl.DataFrame:
+        """`READOUTS` per text, in order; `flag` and `amount` may be left out."""
+
+    def name(self) -> str:
+        """Its module: `mesmer` for `aidbench.detectors.mesmer`, the full path for any other."""
+        return type(self).__module__.removeprefix(f"{PACKAGE}.")
+
+    @staticmethod
+    def bundled() -> list[str]:
+        return [m.name for m in pkgutil.iter_modules(aidbench.detectors.__path__)]
+
+    @staticmethod
+    def find(name: str, version: str | None) -> list[Detector]:
+        """The detectors of a module, `aidbench.detectors.<name>` for a bare name; one version
+        if given."""
+        module = importlib.import_module(name if "." in name else f"{PACKAGE}.{name}")
+        found = [
+            cls()
+            for cls in vars(module).values()
+            if inspect.isclass(cls)
+            and issubclass(cls, Detector)
+            and cls.__module__ == module.__name__
+            and not inspect.isabstract(cls)
+        ]
+        versions = [d.meta().version for d in found]
+        if len(set(versions)) < len(versions):
+            raise ValueError(f"detector {name}: duplicate versions in {versions}")
+        if version is not None:
+            found = [d for d in found if d.meta().version == version]
+        if not found:
+            raise ValueError(f"detector {name}: no version {version!r}, only {versions}")
+        return found
