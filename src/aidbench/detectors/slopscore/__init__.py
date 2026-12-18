@@ -19,7 +19,8 @@ class SlopScoreMeta(DetectorMeta, frozen=True):
 class SlopScore(Detector):
     def meta(self) -> SlopScoreMeta:
         return SlopScoreMeta(
-            version="base",
+            variant="base",
+            version=1,
             repo=None,
             revision=None,
             reference="https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514",

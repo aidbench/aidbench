@@ -1,11 +1,12 @@
-"""Detectors that read the answer from a toy text; one class per version."""
+"""Detectors that read the answer from a toy text; one class per variant."""
 
 import polars as pl
 
 from aidbench.detector import Detector, DetectorMeta
 
 COMMON = DetectorMeta(
-    version="right",
+    variant="right",
+    version=1,
     repo=None,
     revision=None,
     reference="tests",
@@ -32,7 +33,7 @@ class Right(Oracle, Detector):
 
 class CallsHuman(Oracle, Detector):
     def meta(self) -> DetectorMeta:
-        return COMMON.model_copy(update={"version": "human"})
+        return COMMON.model_copy(update={"variant": "human"})
 
     def readout(self, cls: str, share: str) -> dict[str, float | bool]:
         return {"score": 0.0, "flag": False, "amount": 0.0}
@@ -40,7 +41,7 @@ class CallsHuman(Oracle, Detector):
 
 class CallsAi(Oracle, Detector):
     def meta(self) -> DetectorMeta:
-        return COMMON.model_copy(update={"version": "ai"})
+        return COMMON.model_copy(update={"variant": "ai"})
 
     def readout(self, cls: str, share: str) -> dict[str, float | bool]:
         return {"score": 1.0, "flag": True, "amount": 1.0}
@@ -50,7 +51,7 @@ class NoVerdict(Oracle, Detector):
     """Ranks as `Right` does and ships no verdict and no amount."""
 
     def meta(self) -> DetectorMeta:
-        return COMMON.model_copy(update={"version": "noverdict"})
+        return COMMON.model_copy(update={"variant": "noverdict"})
 
     def readout(self, cls: str, share: str) -> dict[str, float | bool]:
         return {"score": float(share)}

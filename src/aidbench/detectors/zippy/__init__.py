@@ -16,7 +16,8 @@ class ZippyMeta(DetectorMeta, frozen=True):
 class Zippy(Detector):
     def meta(self) -> ZippyMeta:
         return ZippyMeta(
-            version="lzma",
+            variant="lzma",
+            version=1,
             repo=None,
             revision=None,
             reference="https://pypi.org/project/thinkst-zippy/0.1.3/",

@@ -19,10 +19,10 @@ shows the results:
 
 ```
 $ aidb run --detector slopscore -t wasitai --device cpu
-slopscore base: loading on cpu
 wasitai/test: building from wasitaigeneratedcom/ai-detector-benchmark-2026-09@aa4757f
+results/slopscore/base/wasitai/test: not scored yet, scoring
+slopscore base: loading on cpu
 scoring wasitai/test with slopscore base: 100%|██████████| 1561/1561 [00:03<00:00, 478text/s]
-wrote runs/slopscore-base
 
 wasitai (wasitai/test): Texts from 66 generators and 7 humanizers with three vendors' verdicts
 
@@ -38,16 +38,26 @@ recall@1%fpr: share of AI rows scored above the cut that flags 1% of human rows
 flag_rate: share the detector's own verdict flags; on human rows, its false positive rate
 ```
 
-`aidb report runs/slopscore-base runs/zippy-lzma` puts several runs side by side;
+`aidb report` puts every result side by side, or those of the folders it is given;
 `--format markdown` prints the tables for a pull request or a README.
 
-A run writes a submission folder: `submission.yml` and the readouts of each split it scored,
-`<source>/<split>.parquet` with `sample_id`, `score`, `flag` and `amount`. To get on the
-leaderboard, open a pull request with that folder.
+## Results
+
+A run writes the readouts of each split it scores into `results/`, the official results:
+
+```
+results/slopscore/base/wasitai/test.parquet   # sample_id, score, flag, amount
+results/slopscore/base/wasitai/test.yml       # the detector's meta, the data revision, rows
+```
+
+The next run reuses them while they are current: same detector meta and same data (revision and
+row count). Otherwise it scores the split again and overwrites it; `--rescore` forces that. A
+change that alters the readouts must bump the detector's `version`. To get on the leaderboard,
+commit your `results/<detector>/<variant>` folder and open a pull request.
 
 ## Your own detector
 
-A module with one `Detector` class per version:
+A module with one `Detector` class per variant:
 
 ```python
 import polars as pl
@@ -57,7 +67,8 @@ from aidbench.detector import Detector, DetectorMeta
 class Mine(Detector):
     def meta(self) -> DetectorMeta:
         return DetectorMeta(
-            version="base",
+            variant="base",
+            version=1,  # bump it when a change alters the readouts
             repo="me/mine",
             revision="abc123",
             reference="https://...",

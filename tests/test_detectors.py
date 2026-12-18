@@ -15,7 +15,7 @@ ROWS = pl.DataFrame(
 )
 
 
-@pytest.mark.parametrize("detector", DETECTORS, ids=lambda d: f"{d.name()}-{d.meta().version}")
+@pytest.mark.parametrize("detector", DETECTORS, ids=lambda d: f"{d.name()}-{d.meta().variant}")
 def test_predict(detector: Detector) -> None:
     detector.load("cpu")
     out = detector.predict(ROWS)

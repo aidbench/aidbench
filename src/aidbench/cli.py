@@ -14,9 +14,10 @@ from aidbench.catalog import Catalog
 from aidbench.detector import Detector
 from aidbench.errors import AidbError
 from aidbench.report import Report
+from aidbench.results import Readouts
 from aidbench.runner import Runner
-from aidbench.submission import Submission
 
+RESULTS = Path("results")  # the official results: commit them, open a pull request
 app = typer.Typer(
     no_args_is_help=True,
     help="AI-generated text detection benchmark.",
@@ -39,12 +40,11 @@ def main() -> None:
 @app.callback()
 def progress() -> None:
     """Progress lines of the library on stderr, its own logger only."""
+    handler = logging.StreamHandler()  # the stderr of this call, so a new one per call
+    handler.setFormatter(logging.Formatter("%(message)s"))
     log = logging.getLogger("aidbench")
-    if not log.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(message)s"))
-        log.addHandler(handler)
-        log.setLevel(logging.INFO)
+    log.handlers = [handler]
+    log.setLevel(logging.INFO)
 
 
 def listing(*headers: str) -> Table:
@@ -71,11 +71,11 @@ def list_(
         metrics = ", ".join(m.name() for m in task.metrics)
         table.add_row(name, f"{source.meta().name}/{task.split}", str(task.group), metrics)
     console.print(table)
-    table = listing("detector", "version", "license", "reference")
+    table = listing("detector", "variant", "version", "license", "reference")
     for module in Detector.bundled() + ([detector] if detector else []):
         for found in Detector.find(module, None):
             meta = found.meta()
-            table.add_row(module, meta.version, meta.license, meta.reference)
+            table.add_row(module, meta.variant, str(meta.version), meta.license, meta.reference)
     console.print(table)
 
 
@@ -92,40 +92,46 @@ def build(source: str, sources: Sources = None) -> None:
 def run(
     detector: Annotated[str, typer.Option(help="a module in aidbench.detectors, or a dotted path")],
     task: Annotated[list[str], typer.Option("--task", "-t", help="a task to score")],
-    version: Annotated[str | None, typer.Option(help="one version; all when left out")] = None,
+    variant: Annotated[str | None, typer.Option(help="one variant; all when left out")] = None,
     sources: Sources = None,
     revision: Annotated[str, typer.Option(help="the aidbench/data revision")] = "main",
     device: Annotated[str, typer.Option()] = "cuda",
-    out: Annotated[Path, typer.Option(help="writes <out>/<detector>-<version>")] = Path("runs"),
+    results: Annotated[
+        Path, typer.Option(help="reads and writes <results>/<detector>/<variant>")
+    ] = RESULTS,
+    rescore: Annotated[bool, typer.Option(help="score even the splits that are current")] = False,
 ) -> None:
-    """Scores the splits of the tasks with each version of a detector, then shows the results."""
+    """Scores the splits of the tasks with each variant of a detector, reusing the current
+    readouts in the results folder, then shows the results."""
     console = Console(highlight=False)
     catalog = Catalog(sources or [])
-    submissions, folders = [], []
-    for found in Detector.find(detector, version):
-        submission = Runner(found, catalog, revision, device).run(task)
-        folders.append(str(submission.save(out)))
-        submissions.append(submission)
-        console.print(f"wrote {folders[-1]}", soft_wrap=True)
+    readouts = []
+    for found in Detector.find(detector, variant):
+        readouts += Runner(found, catalog, revision, device, results, rescore).run(task)
     console.print()
     reporter = Report(catalog)
-    reporter.show(reporter.results(submissions), console)
-    hint = f"compare with others: aidb report {' '.join(folders)} <other folders>"
-    console.print(hint, soft_wrap=True)
+    reporter.show(reporter.results(readouts, task), console)
+    console.print(f"all results: aidb report {results}", soft_wrap=True)
 
 
 @app.command()
 def report(
-    folders: Annotated[list[Path], typer.Argument(help="submission folders")],
+    folders: Annotated[
+        list[Path] | None,
+        typer.Argument(help="the results folder, or a detector or variant folder in it"),
+    ] = None,
     sources: Sources = None,
     format: Annotated[
         Literal["ascii", "markdown"], typer.Option(help="ascii for a terminal, markdown for a PR")
     ] = "ascii",
     out: Annotated[Path | None, typer.Option(help="also write report.json here")] = None,
 ) -> None:
-    """The results of submissions, a table per task."""
+    """The results of detector variants, a table per task."""
     reporter = Report(Catalog(sources or []))
-    results = reporter.results([Submission.load(folder) for folder in folders])
+    readouts = [found for folder in folders or [RESULTS] for found in Readouts.scan(folder)]
+    results = reporter.results(readouts, None)
+    if results.is_empty():
+        raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
     if format == "markdown":
         typer.echo(reporter.markdown(results))
     else:

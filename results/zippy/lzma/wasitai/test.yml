@@ -1,0 +1,17 @@
+detector: zippy
+variant: lzma
+meta:
+  variant: lzma
+  version: 1
+  repo: null
+  revision: null
+  reference: https://pypi.org/project/thinkst-zippy/0.1.3/
+  license: MIT
+  batch_size: 256
+  preset: 4
+  chunk_size: 1500
+source: wasitai
+split: test
+revision: null
+rows: 1561
+aidbench: 0.1.0

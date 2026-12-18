@@ -30,7 +30,8 @@ READOUTS = pl.Schema(
 
 
 class DetectorMeta(BaseModel, frozen=True):
-    version: str
+    variant: str  # the flavour: a model size, a compression engine
+    version: int  # of the implementation: bump it when a change alters the readouts
     repo: str | None  # the weights on HF
     revision: str | None  # the weights revision
     reference: str  # a paper or a model card
@@ -59,8 +60,8 @@ class Detector(ABC):
         return [m.name for m in pkgutil.iter_modules(aidbench.detectors.__path__)]
 
     @staticmethod
-    def find(name: str, version: str | None) -> list[Detector]:
-        """The detectors of a module, `aidbench.detectors.<name>` for a bare name; one version
+    def find(name: str, variant: str | None) -> list[Detector]:
+        """The detectors of a module, `aidbench.detectors.<name>` for a bare name; one variant
         if given."""
         path = name if "." in name else f"{PACKAGE}.{name}"
         try:
@@ -78,11 +79,11 @@ class Detector(ABC):
             and cls.__module__ == module.__name__
             and not inspect.isabstract(cls)
         ]
-        versions = [d.meta().version for d in found]
-        if len(set(versions)) < len(versions):
-            raise AidbError(f"detector {name}: duplicate versions in {versions}")
-        if version is not None:
-            found = [d for d in found if d.meta().version == version]
+        variants = [d.meta().variant for d in found]
+        if len(set(variants)) < len(variants):
+            raise AidbError(f"detector {name}: duplicate variants in {variants}")
+        if variant is not None:
+            found = [d for d in found if d.meta().variant == variant]
         if not found:
-            raise AidbError(f"detector {name}: no version {version!r}, only {versions}")
+            raise AidbError(f"detector {name}: no variant {variant!r}, only {variants}")
         return found

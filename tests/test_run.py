@@ -11,26 +11,27 @@ SOURCES = ["--sources", "fakes.toy"]
 
 
 @pytest.fixture(scope="module")
-def folders(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
-    runs = tmp_path_factory.mktemp("runs")
+def results(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("results")
     run = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", *SOURCES]
-    result = CliRunner().invoke(app, [*run, "--device", "cpu", "--out", str(runs)])
+    result = CliRunner().invoke(app, [*run, "--device", "cpu", "--results", str(root)])
     assert result.exit_code == 0, result.output
-    assert "compare with others: aidb report" in result.output
-    return [str(f) for f in sorted(runs.iterdir())]
+    assert f"all results: aidb report {root}" in result.output
+    return root
 
 
 @pytest.fixture(scope="module")
-def report(folders: list[str], tmp_path_factory: pytest.TempPathFactory) -> list[dict]:
+def report(results: Path, tmp_path_factory: pytest.TempPathFactory) -> list[dict]:
     out = tmp_path_factory.mktemp("report")
-    result = CliRunner().invoke(app, ["report", *folders, *SOURCES, "--out", str(out)])
+    result = CliRunner().invoke(app, ["report", str(results), *SOURCES, "--out", str(out)])
     assert result.exit_code == 0, result.output
     return json.loads((out / "report.json").read_text())
 
 
 @pytest.mark.parametrize("format", ["ascii", "markdown"])
-def test_report_format(folders: list[str], format: str) -> None:
-    args = ["report", *folders, *SOURCES, "--format", format]
+def test_report_format(results: Path, format: str) -> None:
+    variants = [str(results / "fakes.oracle" / v) for v in ["right", "ai"]]
+    args = ["report", *variants, *SOURCES, "--format", format]
     result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
     rows = [line.replace("|", " ").split()[:2] for line in result.output.splitlines()]
@@ -41,7 +42,7 @@ def test_report_format(folders: list[str], format: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("version", "task", "group", "metric", "expected"),
+    ("variant", "task", "group", "metric", "expected"),
     [
         ("right", "toy", "generated", "recall@1%fpr", 1.0),
         ("right", "toy", "edited", "recall@1%fpr", 1.0),
@@ -57,23 +58,62 @@ def test_report_format(folders: list[str], format: str) -> None:
     ],
 )
 def test_results(
-    report: list[dict], version: str, task: str, group: str, metric: str, expected: float | None
+    report: list[dict], variant: str, task: str, group: str, metric: str, expected: float | None
 ) -> None:
     values = [
         r["value"]
         for r in report
-        if (r["version"], r["task"], r["group"], r["metric"]) == (version, task, group, metric)
+        if (r["variant"], r["task"], r["group"], r["metric"]) == (variant, task, group, metric)
     ]
     assert values == ([] if expected is None else [pytest.approx(expected)])
 
 
-def test_submission_folder(tmp_path: Path) -> None:
-    run = ["run", "--detector", "fakes.oracle", "--version", "right", *SOURCES, "--device", "cpu"]
-    result = CliRunner().invoke(app, [*run, "-t", "toy-extra", "--out", str(tmp_path)])
+RUN = ["run", "--detector", "fakes.oracle", "--variant", "right", "-t", "toy-extra", *SOURCES]
+
+
+def test_results_layout(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, [*RUN, "--device", "cpu", "--results", str(tmp_path)])
     assert result.exit_code == 0, result.output
-    folder = tmp_path / "fakes.oracle-right"
-    submission = yaml.safe_load((folder / "submission.yml").read_text())
-    assert (submission["detector"], submission["version"]) == ("fakes.oracle", "right")
-    assert submission["tasks"] == ["toy-extra"]
-    assert submission["splits"] == {"toy/extra": None}
-    assert (folder / "toy" / "extra.parquet").exists()
+    files = [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert sorted(p.relative_to(tmp_path).as_posix() for p in files) == [
+        "fakes.oracle/right/toy/extra.parquet",
+        "fakes.oracle/right/toy/extra.yml",
+    ]
+    stamp = yaml.safe_load((tmp_path / "fakes.oracle/right/toy/extra.yml").read_text())
+    assert stamp["meta"]["variant"] == "right"
+    assert {k: v for k, v in stamp.items() if k not in {"meta", "aidbench"}} == {
+        "detector": "fakes.oracle",
+        "variant": "right",
+        "source": "toy",
+        "split": "extra",
+        "revision": None,
+        "rows": 7,
+    }
+
+
+@pytest.mark.parametrize(
+    ("edit", "args", "message"),
+    [
+        ({}, [], "current, reusing 7 readouts"),
+        ({}, ["--rescore"], "--rescore, scoring"),
+        ({"meta": {"version": 0}}, [], "meta changed (version 0 → 1), scoring"),
+        ({"meta": {"batch_size": 3}}, [], "meta changed, scoring"),
+        ({"revision": "abc"}, [], "data revision changed (abc → None), scoring"),
+        ({"rows": 3}, [], "data changed (3 → 7 rows), scoring"),
+    ],
+)
+def test_reuse(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, edit: dict, args: list[str], message: str
+) -> None:
+    run = [*RUN, "--device", "cpu", "--results", str(tmp_path)]
+    path = tmp_path / "fakes.oracle/right/toy/extra"
+    assert CliRunner().invoke(app, run).exit_code == 0
+    assert f"{path}: not scored yet, scoring" in caplog.messages
+    stamp = yaml.safe_load(path.with_suffix(".yml").read_text())
+    stamp = stamp | {k: v for k, v in edit.items() if k != "meta"}
+    stamp["meta"] |= edit.get("meta", {})
+    path.with_suffix(".yml").write_text(yaml.safe_dump(stamp))
+    caplog.clear()
+    assert CliRunner().invoke(app, [*run, *args]).exit_code == 0
+    assert f"{path}: {message}" in caplog.messages
+    assert any("loading on cpu" in m for m in caplog.messages) == message.endswith("scoring")
