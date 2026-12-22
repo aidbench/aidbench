@@ -46,7 +46,7 @@ class Spotext(Detector):
             revision="16532b1deb617d30040ff1bbdea333784a20d77b",
             reference="https://huggingface.co/gitcommit90/spotext",
             license="Apache-2.0",
-            batch_size=32,
+            batch_size=8,  # its longest texts' token states overflow 32 GB at 32 rows
             mixed=False,
             cut=0.5025,  # its THRESHOLD
         )

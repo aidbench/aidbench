@@ -42,9 +42,9 @@ class Report:
             if current is None:
                 log.warning(f"{label}: no such detector variant in the code; skipped")
                 continue
-            metas = {json.dumps(r.stamp.meta, sort_keys=True) for r in splits.values()}
-            if len(metas) > 1:
-                log.warning(f"{label}: splits scored with {len(metas)} different metas, rerun them")
+            versions = {json.dumps(r.stamp.version) for r in splits.values()}
+            if len(versions) > 1:
+                log.warning(f"{label}: splits scored by {len(versions)} versions, rerun them")
             stale = set()
             for name in tasks or list(self.catalog.tasks):
                 source, task = self.catalog.task(name)
