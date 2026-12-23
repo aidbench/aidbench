@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # creates the GitHub release
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0  # history and tags: the version comes from the tag
+          persist-credentials: false
+      - name: Tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - run: uv build --no-sources
+      - name: Version is the tag
+        run: test -f "dist/aidbench-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+      - run: uv publish --check-url https://pypi.org/simple/  # skips files already uploaded
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_KEY }}
+      - uses: softprops/action-gh-release@v3.1.0
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.whl
+            dist/*.tar.gz

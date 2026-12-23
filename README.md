@@ -179,7 +179,9 @@ then pin the new commit in the source's snapshot. `pytest -m network` checks tha
 snapshot equals a fresh build, so a forgotten upload or a wrong sha fails there. Plain `pytest`
 skips the bundled detectors with weights; `pytest -m detectors` loads each on CPU and scores two
 rows. CI runs `ruff`, `ty check` and `pytest -m "not network and not detectors"` on every PR and
-push to `main`.
+push to `main`. To release, tag a commit on `main` as `vX.Y.Z` and push the tag: the version is the
+tag, and the release workflow runs the same checks, publishes the wheel and sdist to PyPI and
+creates the GitHub release with generated notes.
 
 ## License
 

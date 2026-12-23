@@ -1,11 +1,11 @@
 [project]
 name = "aidbench"
-version = "0.1.0"
 description = "AI-generated text detection benchmark: datasets, tasks, a runner and a shared leaderboard"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
+dynamic = ["version"]  # the git tag, through hatch-vcs
 dependencies = [
     "accelerate>=1.15",
     "datasets>=5.0",
@@ -47,11 +47,18 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"  # a source tree without git
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aidbench"]
+
+[tool.uv]  # reinstall on a new commit or tag, so the installed version follows git
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
