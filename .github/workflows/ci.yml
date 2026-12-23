@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false  # a small cache under the same key would replace the test job's
+      - run: uv sync --locked --only-group dev
+      - run: uv run --no-sync ruff check
+      - run: uv run --no-sync ruff format --check
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_HUB_OFFLINE: "1"  # a test that reaches for the Hub fails instead of downloading
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          prune-cache: false  # keep the torch and CUDA wheels, they are most of the install
+          save-cache: ${{ github.ref == 'refs/heads/main' }}  # PRs read main's cache
+      - run: uv sync --locked --extra detectors  # test collection imports every bundled detector
+      - run: uv run --no-sync ty check
+      - run: uv run --no-sync pytest -m "not network and not detectors"
