@@ -1,7 +1,6 @@
 """APT-Eval: 300 human texts polished by five LLMs to set degrees and percentages."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -55,7 +54,7 @@ class AptEval(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         human, polished = (
             pl.read_csv(
                 hf_hub_download(REPO, name, repo_type="dataset", revision=REVISION),
@@ -63,7 +62,7 @@ class AptEval(Source):
             )
             for name in ("original.csv", "merged_apt_eval_dataset.csv")
         )
-        return Dataset.from_polars(self.parse(human, polished))
+        return self.parse(human, polished)
 
     def parse(self, human: pl.DataFrame, polished: pl.DataFrame) -> pl.DataFrame:
         """Humans first, at the distances of a text to itself, then the polished rows.

@@ -1,0 +1,135 @@
+"""The `aidb` commands end to end, on the fakes."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import polars as pl
+import pytest
+from fakes.toy import Toy
+from polars.testing import assert_frame_equal
+from typer.testing import CliRunner
+
+from aidbench.cli import app
+from aidbench.detector import Detector
+from aidbench.errors import AidbError
+from aidbench.results import RESULTS_REPO, Readouts
+
+SOURCES = ["--sources", "fakes.toy"]
+RUN = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", "-t", "toy-ai"]
+ONE = ["run", "--detector", "fakes.oracle", "--variant", "right", "-t", "toy-extra", *SOURCES]
+
+
+@pytest.fixture(scope="module")
+def results(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("results")
+    result = CliRunner().invoke(app, [*RUN, *SOURCES, "--results", str(root)])
+    assert result.exit_code == 0, result.output
+    return root
+
+
+def test_run_stores_the_readouts(results: Path) -> None:
+    stamps = [found.stamp for found in Readouts.scan(results)]
+    assert {stamp.variant for stamp in stamps} == {"right", "human", "ai", "noverdict"}
+    assert {(stamp.detector, stamp.source, stamp.split) for stamp in stamps} == {
+        ("fakes.oracle", "toy", "test")
+    }
+
+
+def test_run_one_variant(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, [*ONE, "--results", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert [found.stamp.variant for found in Readouts.scan(tmp_path)] == ["right"]
+
+
+def test_report_out(results: Path, tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["report", str(results), *SOURCES, "--out", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    rows = json.loads((tmp_path / "report.json").read_text())
+    values = {(r["variant"], r["task"], r["scope"], r["metric"]): r["value"] for r in rows}
+    assert values["right", "toy", "all", "auroc"] == pytest.approx(1.0)
+    assert values["ai", "toy", "all", "auroc"] == pytest.approx(0.5)
+    assert values["human", "toy-ai", "all", "bypass"] == pytest.approx(1.0)
+    assert not any(r["stale"] for r in rows)
+
+
+@pytest.mark.parametrize("format", ["ascii", "markdown"])
+def test_report_formats(results: Path, format: str) -> None:
+    args = ["report", str(results), *SOURCES, "--format", format]
+    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    for name in ["toy", "toy-edits", "toy-ai", "right", "noverdict", "auroc", "bypass"]:
+        assert name in result.output
+
+
+def test_list() -> None:
+    args = ["list", *SOURCES, "--detector", "fakes.oracle"]
+    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    for name in ["toy-extra", "toy-edits", "fakes.oracle", "noverdict", *Detector.bundled()]:
+        assert name in result.output
+
+
+def test_build_out(tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["build", "toy", *SOURCES, "--out", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    for split in ["test", "extra"]:
+        written = pl.read_parquet(tmp_path / "toy" / f"{split}.parquet")
+        assert_frame_equal(written, Toy().built(split))
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["run", "--detector", "fakes.oracle", "-t", "nope"],
+        ["run", "--detector", "fakes.oracle", "-t", "toy", "--sources", "fakes.missing"],
+        ["run", "--detector", "nope", "-t", "toy", *SOURCES],
+        ["run", "--detector", "fakes.oracle", "--variant", "nope", "-t", "toy", *SOURCES],
+        ["build", "nope"],
+        ["report", "nope"],
+    ],
+)
+def test_mistakes(args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # nothing is written to the repo's results
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 1
+    assert isinstance(result.exception, AidbError)
+    assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_report_revision_of_a_folder(results: Path) -> None:
+    result = CliRunner().invoke(app, ["report", str(results), *SOURCES, "--revision", "abc"])
+    assert result.exit_code == 1
+
+
+def test_report_without_the_tasks(results: Path) -> None:
+    """The toy tasks are unknown without `--sources`: nothing to show."""
+    result = CliRunner().invoke(app, ["report", str(results)])
+    assert result.exit_code == 1
+
+
+def test_publish_hint_for_bundled_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    outside = CliRunner().invoke(app, [*ONE, "--results", str(tmp_path / "outside")])
+    assert outside.exit_code == 0 and RESULTS_REPO not in outside.output
+    monkeypatch.setattr(Detector, "bundled", staticmethod(lambda: ["fakes.oracle"]))
+    bundled = CliRunner().invoke(app, [*ONE, "--results", str(tmp_path / "bundled")])
+    assert bundled.exit_code == 0 and RESULTS_REPO in bundled.output
+
+
+def test_launch(results: Path, tmp_path: Path) -> None:
+    """Two processes on uneven shares write what one does, and reuse it on the next run."""
+    launch = [sys.executable, "-m", "accelerate.commands.launch", "--cpu", "--num_processes", "2"]
+    command = [*launch, "-m", "aidbench", *RUN, *SOURCES, "--results", str(tmp_path)]
+    env = os.environ | {"PYTHONPATH": str(Path(__file__).parent)}
+    subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+    written = sorted(tmp_path.rglob("*.parquet"))
+    assert len(written) == len(list(results.rglob("*.parquet")))
+    for path in written:
+        alone = results / path.relative_to(tmp_path)
+        assert_frame_equal(pl.read_parquet(path), pl.read_parquet(alone))
+    before = {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*") if path.is_file()}
+    subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+    after = {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*") if path.is_file()}
+    assert after == before

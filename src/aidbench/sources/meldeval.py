@@ -1,7 +1,6 @@
 """MELD-eval: RAID human seeds rewritten by four chat models, clean and attacked."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -41,9 +40,9 @@ class MeldEval(Source):
     def columns(self) -> pl.Schema:
         return pl.Schema({"attack": pl.String})  # `none` or the RAID attack on an AI text
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         path = hf_hub_download(REPO, "meld_eval.jsonl", repo_type="dataset", revision=REVISION)
-        return Dataset.from_polars(self.parse(pl.read_ndjson(path)))  # ~1 GB, read into memory
+        return self.parse(pl.read_ndjson(path))  # ~1 GB, read into memory
 
     def parse(self, df: pl.DataFrame) -> pl.DataFrame:
         """A seed and its AI texts share a doc; an AI row's condition is its model."""

@@ -1,7 +1,6 @@
 """AITDNA: documents written in an editor that logged who wrote each token, most with an LLM."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -50,7 +49,7 @@ class Aitdna(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         documents, tokens = (
             pl.read_parquet(
                 hf_hub_download(
@@ -62,7 +61,7 @@ class Aitdna(Source):
             )
             for config in ("document", "token")
         )
-        return Dataset.from_polars(self.parse(documents, tokens))
+        return self.parse(documents, tokens)
 
     def parse(self, documents: pl.DataFrame, tokens: pl.DataFrame) -> pl.DataFrame:
         """The two configs hold the same documents in order: whole, and as tokens with authors."""

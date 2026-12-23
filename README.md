@@ -125,7 +125,7 @@ A module with one `Detector` class per variant:
 ```python
 import polars as pl
 import torch
-from aidbench.detector import Detector, DetectorMeta
+from aidbench import Detector, DetectorMeta
 
 
 class Mine(Detector):
@@ -133,10 +133,6 @@ class Mine(Detector):
         return DetectorMeta(
             variant="base",
             version=1,  # bump it when a change alters the readouts
-            repo="me/mine",
-            revision="abc123",
-            reference="https://...",
-            license="mit",
             batch_size=32,
             mixed=False,  # True when its verdict can say mixed
         )
@@ -153,16 +149,87 @@ class Mine(Detector):
 aidb run --detector mypkg.mine -t gede
 ```
 
+The meta's `repo`, `revision`, `reference` and `license` say where published weights are; a
+detector of your own can leave them out. A detector can keep columns of its own next to the
+readouts, such as the values of its heads: it declares them in `columns()` and `predict` returns
+them. The results store them, and a metric of yours can read them.
+
 ## Your own data
 
-A module with a `Source`: its `build` returns the rows in the schema (`sample_id`, `text`, `cls`
-and the optional columns of `aidbench.schema.Schema`), its `tasks` say how they are scored.
-A source without a `snapshot` in its meta is built from upstream on every load.
+A module with a `Source`: its `build` returns the rows as a polars frame in the schema
+(`sample_id`, `text`, `cls` and the optional columns of `aidbench.Schema`), its `tasks` say how
+they are scored. A source without a `snapshot` in its meta is built on every load.
 
 ```
 aidb build mydata --sources mypkg.mydata                    # rows per class
 aidb run --detector mesmer --sources mypkg.mydata -t mytask
 ```
+
+## As a library
+
+The CLI is a caller of the same objects, wired by name. In your own code you build them
+yourself: a catalog of sources, a detector, a runner and a report.
+
+```python
+from pathlib import Path
+
+import polars as pl
+from aidbench import Catalog, Local, Report, Runner, Task
+from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.flagged import Flagged
+
+catalog = Catalog.bundled()  # or Catalog([...]): your own sources only
+catalog.add(
+    Local(  # rows you already have: a frame or a parquet file per split
+        name="tickets",
+        splits={"test": Path("data/tickets.parquet")},
+        tasks=[Task(name="tickets", split="test", lead=Auroc(), metrics=[Flagged()])],
+    )
+)
+short = Task(
+    name="wasitai-short",  # your own task on a bundled source
+    split="test",
+    lead=Auroc(),
+    metrics=[Flagged()],
+    where=pl.col("text").str.len_chars() < 500,
+)
+catalog.add_task("wasitai", short)
+
+detector = Checkpoint(Path("runs/v18"))  # a Detector, built with whatever it needs
+runner = Runner(detector, catalog, results=Path("runs/v18/aidbench"))
+readouts = runner.run(["wasitai", "wasitai-short", "tickets"])
+results = Report(catalog).results(readouts)
+```
+
+`results` is a polars frame: `task`, `detector`, `variant`, `scope`, `metric`, `n`, `value`.
+
+- A detector is any instance: its constructor takes what it needs (a checkpoint, a config). One
+  that isn't a module of its own overrides `name()`, which names its results folder.
+- `results` is the readout cache of the CLI: the next run reuses what is current. Without it
+  every run scores again and nothing is written.
+- `Local` wants `sample_id`, `text` and `cls`; its other columns are kept for your tasks. A
+  `Source` subclass takes constructor arguments too, when the rows need building.
+- A task's `where` can read every column of the split, `text` included; the metrics get the rows
+  it keeps, without their text. A new task on a split reuses the split's readouts.
+- A metric of yours subclasses `aidbench.Metric`; one that reads a detector's own column
+  returns `aidbench.metric.NONE` for a detector without it.
+- Progress goes to the `aidbench` logger at INFO; the CLI prints it, a library user configures
+  logging.
+
+Your detector next to the published results, on the tasks you choose:
+
+```python
+from aidbench import Readouts
+from rich.console import Console
+
+folder, sha = Readouts.fetch()  # aidbench/results, the latest commit
+report = Report(catalog)
+board = report.results([*Readouts.scan(folder), *readouts], ["wasitai", "wasitai-short"])
+report.show(board, Console())  # or report.markdown(board)
+```
+
+On several GPUs the same script runs under `accelerate launch --num_processes N`: every process
+scores its share and gets all the readouts, and only the main one writes them.
 
 ## Publishing a source
 
@@ -175,11 +242,15 @@ aidb build wasitai --out ../aidbench-data                        # writes wasita
 hf upload aidbench/data ../aidbench-data . --repo-type dataset   # needs write access
 ```
 
-then pin the new commit in the source's snapshot. `pytest -m network` checks that every pinned
-snapshot equals a fresh build, so a forgotten upload or a wrong sha fails there. Plain `pytest`
-skips the bundled detectors with weights; `pytest -m detectors` loads each on CPU and scores two
-rows. CI runs `ruff`, `ty check` and `pytest -m "not network and not detectors"` on every PR and
-push to `main`. To release, tag a commit on `main` as `vX.Y.Z` and push the tag: the version is the
+then pin the new commit in the source's snapshot. A build keeps what it downloads from GitHub,
+Kaggle and Google Drive in the `datasets` cache (`~/.cache/huggingface/datasets/downloads`), as
+the hub keeps its own: every upstream file is pinned, so it is downloaded once.
+
+Plain `pytest` runs offline: it skips the tests that reach an upstream and the bundled detectors
+with weights. `pytest -m network` checks that every pinned snapshot equals a fresh build, so a
+forgotten upload or a wrong sha fails there; `pytest -m detectors` loads each bundled detector on
+CPU and scores two rows. CI runs `ruff`, `ty check` and `pytest -m "not network and not
+detectors"` on every PR and push to `main`. To release, tag a commit on `main` as `vX.Y.Z` and push the tag: the version is the
 tag, and the release workflow runs the same checks, publishes the wheel and sdist to PyPI and
 creates the GitHub release with generated notes.
 

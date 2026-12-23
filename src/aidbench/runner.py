@@ -12,8 +12,11 @@ from tqdm import tqdm
 from aidbench.catalog import Catalog
 from aidbench.detector import INPUTS, READOUTS, Detector
 from aidbench.results import Readouts, Stamp
+from aidbench.schema import Schema
 from aidbench.source import Source
 
+REQUIRED = pl.Schema({"score": READOUTS["score"]})  # of a `predict` answer; the rest may be absent
+OPTIONAL = pl.Schema({c: t for c, t in READOUTS.items() if c not in REQUIRED})
 log = logging.getLogger(__name__)
 
 
@@ -22,15 +25,19 @@ class Runner:
         self,
         detector: Detector,
         catalog: Catalog,
-        state: PartialState,
-        results: Path,
-        rescore: bool,
+        results: Path | None = None,
+        rescore: bool = False,
+        state: PartialState | None = None,
     ) -> None:
+        reserved = [c for c in detector.columns() if c in READOUTS or c == "sample_id"]
+        if reserved:
+            raise ValueError(f"{detector.name()}: its own columns can't be named {reserved}")
         self.detector = detector
         self.catalog = catalog
-        self.state = state  # this process among those of `accelerate launch`, or the only one
-        self.results = results
+        self.results = results  # where readouts are stored and reused; None: scored every time
         self.rescore = rescore  # even the splits whose readouts are current
+        # this process among those of `accelerate launch`, or the only one
+        self.state = state or PartialState()
         self.label = f"{detector.name()} {detector.meta().variant}"
         self.loaded = False
 
@@ -45,10 +52,12 @@ class Runner:
             with self.state.main_process_first():  # a build or a download runs once
                 rows = source.load(split)
             fresh = self.stamp(source, split, len(rows))
-            path = fresh.path(self.results, "yml")
+            path = fresh.path(self.results or Path(), "yml")  # with no folder, a label only
             # all ranks read it before this split's gather, main writes after: they decide alike
             reason = (
-                "--rescore"
+                "no results folder"
+                if self.results is None
+                else "rescore"
                 if self.rescore
                 else "not scored yet"
                 if not path.exists()
@@ -67,7 +76,7 @@ class Runner:
                     self.detector.load(self.state.device)  # ty: ignore[invalid-argument-type]
                 self.loaded = True
             readouts = Readouts(stamp=fresh, frame=self.readouts(rows, name, split))
-            if self.state.is_main_process:
+            if self.results is not None and self.state.is_main_process:
                 readouts.save(self.results)
             out.append(readouts)
         return out
@@ -87,7 +96,8 @@ class Runner:
         )
 
     def readouts(self, rows: pl.DataFrame, source: str, split: str) -> pl.DataFrame:
-        """`sample_id` and `READOUTS` of a split's rows, each rank scoring every Nth batch."""
+        """`sample_id`, `READOUTS` and the detector's own columns of a split's rows, each rank
+        scoring every Nth batch."""
         inputs = rows.select(
             source=pl.lit(source), split=pl.lit(split), sample_id="sample_id", text="text"
         ).cast(INPUTS)
@@ -108,15 +118,14 @@ class Runner:
         return pl.concat(gather_object(parts)).sort("row").drop("row")
 
     def check(self, out: pl.DataFrame, n: int) -> pl.DataFrame:
-        """A `predict` answer for `n` rows as `READOUTS`; `verdict` and `amount` may be absent."""
-        undeclared = [c for c in out.columns if c not in READOUTS]
-        if "score" not in out.columns or undeclared or len(out) != n:
-            raise ValueError(
-                f"{self.detector.name()}: predict must give a score per row ({n}), "
-                f"gave {len(out)} rows of {out.columns}"
-            )
-        nulls = [pl.lit(None, t).alias(c) for c, t in READOUTS.items() if c not in out.columns]
-        out = out.with_columns(nulls).select(READOUTS.names()).cast(READOUTS)
+        """A `predict` answer for `n` rows as `READOUTS` and the detector's own columns."""
+        name = self.detector.name()
+        if len(out) != n:
+            raise ValueError(f"{name}: predict must give a row per text ({n}), gave {len(out)}")
+        try:
+            out = Schema.conform(out, REQUIRED, OPTIONAL, self.detector.columns())
+        except ValueError as e:
+            raise ValueError(f"{name}: predict gave a wrong frame; {e}") from None
         if not self.detector.meta().mixed and (out["verdict"] == "mixed").any():
-            raise ValueError(f"{self.detector.name()}: says mixed, but its meta has mixed=False")
+            raise ValueError(f"{name}: says mixed, but its meta has mixed=False")
         return out

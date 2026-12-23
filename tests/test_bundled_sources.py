@@ -7,7 +7,7 @@ from aidbench.catalog import Catalog
 from aidbench.detector import DetectorMeta
 from aidbench.schema import Schema
 
-CATALOG = Catalog([])
+CATALOG = Catalog.bundled()
 
 
 SNAPSHOTS = [name for name, source in CATALOG.sources.items() if source.meta().snapshot]
@@ -60,6 +60,6 @@ def test_evaluate(name: str) -> None:
         batch_size=1,
         mixed=True,
     )
-    results = task.evaluate(rows, readouts, three_way)
+    results = task.evaluate(task.rows(rows), readouts, three_way)
     assert set(results["metric"]) == {metric.name() for metric in task.reported()}
     assert results["value"].is_between(-1, 1).all()

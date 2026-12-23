@@ -3,7 +3,7 @@
 from typing import cast
 
 import polars as pl
-from datasets import Dataset, load_dataset
+from datasets import load_dataset
 
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
@@ -49,9 +49,9 @@ class EditLens(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         raw = load_dataset(REPO, split=split, revision=REVISION).to_polars()
-        return Dataset.from_polars(self.parse(cast(pl.DataFrame, raw)))  # an iterator if batched
+        return self.parse(cast(pl.DataFrame, raw))  # an iterator if batched
 
     def parse(self, df: pl.DataFrame) -> pl.DataFrame:
         """A row per text; `text_id` hashes the text, and a few texts carry two labels."""

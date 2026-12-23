@@ -1,7 +1,6 @@
 """Sem-Detect: ICLR and NeurIPS 2021-22 reviews, LLM reviews, and LLM refinements of the humans'."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -40,7 +39,7 @@ class SemDetect(Source):
             ),
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         reviews = pl.concat(
             pl.read_parquet(
                 hf_hub_download(
@@ -52,7 +51,7 @@ class SemDetect(Source):
             )
             for venue in VENUES
         )
-        return Dataset.from_polars(self.parse(reviews))
+        return self.parse(reviews)
 
     def parse(self, reviews: pl.DataFrame) -> pl.DataFrame:
         """The released test partition; one NeurIPS 2021 paper is stored twice and kept twice."""

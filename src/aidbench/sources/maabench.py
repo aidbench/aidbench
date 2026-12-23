@@ -3,7 +3,7 @@
 from typing import cast
 
 import polars as pl
-from datasets import Dataset, load_dataset
+from datasets import load_dataset
 
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Source, SourceMeta
@@ -35,12 +35,12 @@ class MaaBench(Source):
             snapshot=None,  # never republished
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         files = {
             file: cast(pl.DataFrame, load_dataset(REPO, split=file, revision=REVISION).to_polars())
             for file in FILES  # an iterator only when batched
         }
-        return Dataset.from_polars(self.parse(files))
+        return self.parse(files)
 
     def parse(self, files: dict[str, pl.DataFrame]) -> pl.DataFrame:
         """The test rows of every file; `condition` is the file, `doc_id` the seed."""

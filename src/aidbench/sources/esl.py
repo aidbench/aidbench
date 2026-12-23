@@ -4,7 +4,6 @@ import io
 import json
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.flagged import Flagged
@@ -85,7 +84,7 @@ class Esl(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         parts = []
         for corpus, (repo, ref, path) in SOURCES.items():
             github = GitHub(repo, ref)
@@ -106,7 +105,7 @@ class Esl(Source):
                     docs = json.loads(github.raw(path))
                     texts = pl.DataFrame({"text": [d["document"] for d in docs]})
                     parts.append(self.rows(corpus, texts.with_row_index("id")))
-        return Dataset.from_polars(pl.concat(parts, how="diagonal"))
+        return pl.concat(parts, how="diagonal")
 
     def pelic(self, df: pl.DataFrame) -> pl.DataFrame:
         """First versions of at least 50 words, exact duplicates dropped."""

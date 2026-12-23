@@ -1,45 +1,83 @@
+import polars as pl
 import pytest
-from typer.testing import CliRunner
+from fakes.clash import Clash
+from fakes.toy import Toy
 
 from aidbench.catalog import Catalog
-from aidbench.cli import app
-from aidbench.detector import Detector
 from aidbench.errors import AidbError
+from aidbench.metrics.auroc import Auroc
+from aidbench.task import Task
 
 
-def test_list() -> None:
-    args = ["list", "--sources", "fakes.toy", "--detector", "fakes.oracle"]
-    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
-    assert result.exit_code == 0, result.output
-    lines = [line.split() for line in result.output.splitlines()]
-    assert [line[:3] for line in lines if line[:1] == ["fakes.oracle"]] == [
-        ["fakes.oracle", variant, "1"] for variant in ["right", "human", "ai", "noverdict"]
-    ]
-    assert {"toy", "toy-extra", "toy-edits"} <= {line[0] for line in lines if line}
+def task(name: str, split: str = "test") -> Task:
+    return Task(name=name, split=split, lead=Auroc(), metrics=[])
+
+
+def test_bundled() -> None:
+    catalog = Catalog.bundled()
+    assert catalog.sources and catalog.tasks
+    for name, (source, found) in catalog.tasks.items():
+        assert found.name == name
+        assert catalog.source(source.meta().name) is source
+        assert found.split in source.meta().splits
+
+
+def test_empty() -> None:
+    catalog = Catalog()
+    assert not catalog.sources and not catalog.tasks
+
+
+def test_a_source_brings_its_tasks() -> None:
+    toy = Toy()
+    catalog = Catalog([toy])
+    assert catalog.source("toy") is toy
+    assert set(catalog.tasks) == {found.name for found in toy.tasks()}
+    source, found = catalog.task("toy-extra")
+    assert source is toy and found.split == "extra"
+
+
+def test_unknown_names(catalog: Catalog) -> None:
+    with pytest.raises(AidbError):
+        catalog.source("nope")
+    with pytest.raises(AidbError):
+        catalog.task("nope")
+
+
+def test_scan() -> None:
+    assert [type(source) for source in Catalog.scan("fakes.clash")] == [Clash]
+    with pytest.raises(AidbError):
+        Catalog.scan("fakes.missing")
+
+
+def test_two_sources_of_a_name() -> None:
+    with pytest.raises(AidbError):
+        Catalog([Toy(), Toy()])
+
+
+def test_two_tasks_of_a_name() -> None:
+    with pytest.raises(AidbError):
+        Catalog([Toy(), Clash()])
+
+
+def test_add_task() -> None:
+    """A task from outside the source is found like the source's own."""
+    catalog = Catalog([Toy()])
+    mine = task("toy-short").model_copy(update={"where": pl.col("text").str.len_chars() < 10})
+    catalog.add_task("toy", mine)
+    source, found = catalog.task("toy-short")
+    assert source is catalog.source("toy") and found is mine
 
 
 @pytest.mark.parametrize(
-    ("args", "message"),
+    ("source", "found"),
     [
-        (["-t", "nope"], "no task 'nope'; tasks: "),
-        (["-t", "toy", "--sources", "fakes.missing"], "no module 'fakes.missing'"),
-        (["-t", "toy", "--detector", "nope"], "no detector 'nope'; bundled:"),
-        (["-t", "toy", "--variant", "nope"], "detector fakes.oracle: no variant 'nope'"),
+        ("nope", task("mine")),  # no such source
+        ("toy", task("mine", split="nope")),  # no such split
+        ("toy", task("toy-edits")),  # the name is taken
     ],
 )
-def test_run_mistakes(args: list[str], message: str) -> None:
-    run = ["run", "--detector", "fakes.oracle", *args]
-    result = CliRunner().invoke(app, run)
-    assert isinstance(result.exception, AidbError)
-    assert str(result.exception).startswith(message)
-
-
-@pytest.mark.parametrize("variant", ["right", "human", "ai", "noverdict"])
-def test_find_variant(variant: str) -> None:
-    [found] = Detector.find("fakes.oracle", variant)
-    assert found.meta().variant == variant
-
-
-def test_task_names_unique() -> None:
-    with pytest.raises(AidbError, match="two tasks named 'toy'"):
-        Catalog(["fakes.toy", "fakes.clash"])
+def test_add_task_mistakes(source: str, found: Task) -> None:
+    catalog = Catalog([Toy()])
+    with pytest.raises(AidbError):
+        catalog.add_task(source, found)
+    assert set(catalog.tasks) == {own.name for own in Toy().tasks()}

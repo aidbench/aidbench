@@ -3,7 +3,6 @@
 import io
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.auroc import Auroc
@@ -40,9 +39,9 @@ class Grid(Source):
             ),
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         raw = GitHub(REPO, REF).raw(PATH)
-        return Dataset.from_polars(self.parse(pl.read_csv(io.BytesIO(raw))))
+        return self.parse(pl.read_csv(io.BytesIO(raw)))
 
     def parse(self, answers: pl.DataFrame) -> pl.DataFrame:
         """All rows, as GPTZero counts them: no split, no ids, and 24 repeated human answers."""

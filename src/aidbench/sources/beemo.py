@@ -3,7 +3,6 @@
 import ast
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -41,11 +40,11 @@ class Beemo(Source):
             ),
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         path = hf_hub_download(
             REPO, "data/train-00000-of-00001.parquet", repo_type="dataset", revision=REVISION
         )
-        return Dataset.from_polars(self.parse(pl.read_parquet(path)))
+        return self.parse(pl.read_parquet(path))
 
     def parse(self, prompts: pl.DataFrame) -> pl.DataFrame:
         """A row per answer: an expert edit is `edited`, an LLM's edit `generated`."""

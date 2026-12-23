@@ -1,7 +1,6 @@
 """HumanizerBench (WriteHuman): monthly AI texts and each commercial humanizer's rewrite of them."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.bypass import Bypass
@@ -46,7 +45,7 @@ class HumanizerBench(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         tables = {
             table: pl.read_ndjson(
                 hf_hub_download(
@@ -56,7 +55,7 @@ class HumanizerBench(Source):
             )
             for table in ["tests", "samples", "detector_scores"]
         }
-        return Dataset.from_polars(self.parse(**tables))
+        return self.parse(**tables)
 
     def parse(
         self, tests: pl.DataFrame, samples: pl.DataFrame, detector_scores: pl.DataFrame

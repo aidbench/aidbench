@@ -3,7 +3,6 @@
 import json
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.auroc import Auroc
@@ -78,13 +77,13 @@ class UChicago(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         repo = GitHub(REPO, REF)
         standard, humanizer = (
             {m: json.loads(repo.raw(path.format(model=m))) for m in MODELS}
             for path in (STANDARD, HUMANIZER)
         )
-        return Dataset.from_polars(self.parse(standard, humanizer))
+        return self.parse(standard, humanizer)
 
     def parse(
         self, standard: dict[str, list[dict]], humanizer: dict[str, list[dict]]

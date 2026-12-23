@@ -1,7 +1,6 @@
 """AnagramBench: human originals from 47 corpora and 28 generators' outputs, labelled by clause."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -53,11 +52,11 @@ class AnagramBench(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         path = hf_hub_download(
             REPO, "data/test-2026-11.parquet", repo_type="dataset", revision=REVISION
         )
-        return Dataset.from_polars(self.parse(pl.read_parquet(path)))
+        return self.parse(pl.read_parquet(path))
 
     def parse(self, bench: pl.DataFrame) -> pl.DataFrame:
         original = pl.col("origin") == "original"

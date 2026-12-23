@@ -35,12 +35,19 @@ class Schema:
         return pl.Schema({**Schema.REQUIRED, **Schema.OPTIONAL, **own})
 
     @staticmethod
-    def conform(df: pl.DataFrame, own: pl.Schema) -> pl.DataFrame:
-        """`df` in the schema with a source's `own` columns; a missing optional column is null."""
-        schema = Schema.of(own)
-        missing = [c for c in [*Schema.REQUIRED, *own] if c not in df.columns]
+    def conform(
+        df: pl.DataFrame, required: pl.Schema, optional: pl.Schema, own: pl.Schema
+    ) -> pl.DataFrame:
+        """`df` in the three schemas, in their order; a missing optional column is null."""
+        schema = pl.Schema({**required, **optional, **own})
+        missing = [c for c in [*required, *own] if c not in df.columns]
         undeclared = [c for c in df.columns if c not in schema]
         if missing or undeclared:
             raise ValueError(f"schema: missing columns {missing}, undeclared {undeclared}")
-        nulls = [pl.lit(None, t).alias(c) for c, t in Schema.OPTIONAL.items() if c not in df]
+        nulls = [pl.lit(None, t).alias(c) for c, t in optional.items() if c not in df]
         return df.with_columns(nulls).select(schema.names()).cast(schema)
+
+    @staticmethod
+    def rows(df: pl.DataFrame, own: pl.Schema) -> pl.DataFrame:
+        """`df` in the row schema with a source's `own` columns."""
+        return Schema.conform(df, Schema.REQUIRED, Schema.OPTIONAL, own)

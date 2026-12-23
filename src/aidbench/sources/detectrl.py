@@ -5,7 +5,6 @@ import re
 
 import numpy as np
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metric import NONE, Metric
@@ -93,7 +92,7 @@ class DetectRl(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         github = GitHub(REPO, REF)
         paths = [path for path in sorted(github.paths()) if TEST_FILE.fullmatch(path)]
         files = [
@@ -102,7 +101,7 @@ class DetectRl(Source):
             )
             for path, raw in zip(paths, github.raws(paths), strict=True)
         ]
-        return Dataset.from_polars(self.parse(pl.concat(files, how="diagonal")))
+        return self.parse(pl.concat(files, how="diagonal"))
 
     @staticmethod
     def setting(file: str) -> str | None:

@@ -3,7 +3,6 @@
 import logging
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -56,7 +55,7 @@ class IdeaShift(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         columns = COLUMNS + [f"{d}_p_ai" for d in STORED]
         pages = pl.concat(
             pl.read_parquet(
@@ -69,7 +68,7 @@ class IdeaShift(Source):
         )
         rows = self.parse(pages)
         log.info(f"ideashift/{split}: {len(pages) - len(rows)} of {len(pages)} have no opening")
-        return Dataset.from_polars(rows)
+        return rows
 
     def parse(self, pages: pl.DataFrame) -> pl.DataFrame:
         """A row per document with an opening, cut as WildOutlines cuts its pages."""

@@ -4,7 +4,6 @@ import logging
 import re
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -55,14 +54,14 @@ class WildOutlines(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         path = hf_hub_download(
             REPO, "data/test-00000-of-00001.parquet", repo_type="dataset", revision=REVISION
         )
         pages = pl.read_parquet(path, columns=COLUMNS)
         rows = self.parse(pages)
         log.info(f"wildoutlines/{split}: {len(pages) - len(rows)} of {len(pages)} have no opening")
-        return Dataset.from_polars(rows)
+        return rows
 
     def parse(self, pages: pl.DataFrame) -> pl.DataFrame:
         """A row per page that has an opening; the labels are a detector's, not ground truth."""

@@ -21,12 +21,19 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
         """The lead, then the other metrics: the board's columns in order."""
         return [self.lead, *self.metrics]
 
+    def rows(self, split: pl.DataFrame) -> pl.DataFrame:
+        """The rows of its split on the task, without their text: what the metrics read."""
+        return split.filter(self.where).drop("text")
+
     def evaluate(
         self, rows: pl.DataFrame, readouts: pl.DataFrame, detector: DetectorMeta
     ) -> pl.DataFrame:
-        """`RESULTS` of a split's rows and a detector's readouts, joined on `sample_id`: the
+        """`RESULTS` of the task's `rows` and a detector's readouts, joined on `sample_id`: the
         metrics that apply to the detector, in the task's order, each by scope."""
-        joined = rows.filter(self.where).join(readouts, on="sample_id", how="left", validate="1:1")
+        clash = sorted((set(rows.columns) & set(readouts.columns)) - {"sample_id"})
+        if clash:
+            raise ValueError(f"task {self.name}: the readouts and the rows both have {clash}")
+        joined = rows.join(readouts, on="sample_id", how="left", validate="1:1")
         unscored = joined["score"].null_count()
         if unscored:
             raise ValueError(f"task {self.name}: {unscored} of {len(joined)} rows have no readout")

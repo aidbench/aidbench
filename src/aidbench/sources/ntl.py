@@ -2,12 +2,11 @@
 
 import io
 import logging
-import urllib.request
 import zipfile
 
 import polars as pl
-from datasets import Dataset
 
+from aidbench.download import Download
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
@@ -56,22 +55,17 @@ class Ntl(Source):
     def columns(self) -> pl.Schema:
         return pl.Schema({"proxy": pl.Boolean})  # generated through the free Kaggle proxy
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         pool = pl.read_parquet(io.BytesIO(self.download()), columns=COLUMNS)
         rows = self.parse(pool)
         log.info(f"ntl: {len(rows)} of {len(pool)} answer a prompt that every model answered")
-        return Dataset.from_polars(rows)
+        return rows
 
     @staticmethod
     def download() -> bytes:
         """The pool file of the pinned version; a public dataset needs no login."""
         url = f"https://www.kaggle.com/api/v1/datasets/download/{DATASET}"
-        request = urllib.request.Request(
-            f"{url}?datasetVersionNumber={VERSION}",
-            headers={"User-Agent": "python"},  # urllib's own gets a 404
-        )
-        with urllib.request.urlopen(request) as resp:
-            archive = zipfile.ZipFile(io.BytesIO(resp.read()))
+        archive = zipfile.ZipFile(Download.path(f"{url}?datasetVersionNumber={VERSION}"))
         return archive.read(FILE)
 
     def parse(self, pool: pl.DataFrame) -> pl.DataFrame:

@@ -2,12 +2,11 @@
 
 import hashlib
 import io
-import urllib.request
 import zipfile
 
 import polars as pl
-from datasets import Dataset
 
+from aidbench.download import Download
 from aidbench.errors import AidbError
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
@@ -53,7 +52,7 @@ class Persuade(Source):
     def columns(self) -> pl.Schema:
         return pl.Schema({"prompt": pl.String})
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         train = self.download(*FILES["train"])
         archive = zipfile.ZipFile(io.BytesIO(self.download(*FILES["test"])))
         test = archive.read(archive.namelist()[0], pwd=TEST_PASSWORD)
@@ -61,13 +60,14 @@ class Persuade(Source):
             pl.read_csv(io.BytesIO(raw), columns=COLUMNS, infer_schema_length=0)
             for raw in (train, test)
         )
-        return Dataset.from_polars(self.parse(rows))
+        return self.parse(rows)
 
     @staticmethod
     def download(file_id: str, sha256: str) -> bytes:
-        with urllib.request.urlopen(DRIVE.format(file_id)) as resp:
-            data = resp.read()
+        path = Download.path(DRIVE.format(file_id))
+        data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != sha256:
+            path.unlink()  # not kept: the next build downloads it again
             raise AidbError(f"persuade: Google Drive file {file_id} is not the pinned one")
         return data
 

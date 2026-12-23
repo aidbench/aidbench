@@ -4,7 +4,6 @@ import ast
 import json
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.auroc import Auroc
@@ -63,9 +62,9 @@ class HumanDetectors(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         articles = json.loads(GitHub(REPO, REF).raw(PATH))
-        return Dataset.from_polars(self.parse(articles))
+        return self.parse(articles)
 
     def parse(self, articles: dict[str, dict]) -> pl.DataFrame:
         """Pangram and GPTZero responses are dict reprs; a human article names its pair's model."""

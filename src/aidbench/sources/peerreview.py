@@ -1,7 +1,6 @@
 """PeerReview (Saha et al., ICML 2026): PeerRead reviews, their LLM polishes, and LLM reviews."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -58,7 +57,7 @@ class PeerReview(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         easy, hard, human, humanized = (
             pl.read_ndjson(
                 hf_hub_download(REPO, name, repo_type="dataset", revision=REVISION),
@@ -66,7 +65,7 @@ class PeerReview(Source):
             )
             for name in FILES
         )
-        return Dataset.from_polars(self.parse(easy, hard, human, humanized))
+        return self.parse(easy, hard, human, humanized)
 
     def parse(
         self, easy: pl.DataFrame, hard: pl.DataFrame, human: pl.DataFrame, humanized: pl.DataFrame
