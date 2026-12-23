@@ -16,9 +16,9 @@ dependencies = [
     "pydantic>=2.14",
     "pyyaml>=6",
     "rich>=14",
-    "torch>=2.16",
+    "torch>=2.14",
     "tqdm>=4.66",
-    "transformers>=5.27",
+    "transformers>=5.22",
     "typer>=0.20",
 ]
 
