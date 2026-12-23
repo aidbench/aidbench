@@ -148,7 +148,8 @@ def run(
         list[str], typer.Option("--task", "-t", metavar="TASK", help="a task to score")
     ],
     variant: Annotated[
-        str | None, typer.Option(metavar="VARIANT", help="one variant; all when left out")
+        str | None,
+        typer.Option("--variant", metavar="VARIANT", help="one variant; all when left out"),
     ] = None,
     sources: Sources = None,
     results: Annotated[
@@ -202,7 +203,7 @@ def report(
     sources: Sources = None,
     format: Annotated[
         Literal["ascii", "markdown"],
-        typer.Option(metavar="FORMAT", help="ascii for a terminal, markdown for a PR"),
+        typer.Option("--format", metavar="FORMAT", help="ascii for a terminal, markdown for a PR"),
     ] = "ascii",
     out: Annotated[
         Path | None, typer.Option(metavar="DIR", help="also write DIR/report.json")
