@@ -64,6 +64,26 @@ def progress() -> None:
         transformers.logging.set_verbosity_error()
 
 
+def catalog_of(modules: list[str] | None) -> Catalog:
+    """The bundled sources and those of the `--sources` modules."""
+    catalog = Catalog.bundled()
+    for module in modules or []:
+        for source in Catalog.scan(module):
+            catalog.add(source)
+    return catalog
+
+
+def coded(readouts: list[Readouts]) -> list[Detector]:
+    """The detectors the readouts name that the code has."""
+    found = []
+    for name in dict.fromkeys(r.stamp.detector for r in readouts):
+        try:
+            found += Detector.find(name, None)
+        except AidbError:
+            pass  # not in the code: the report skips its readouts
+    return found
+
+
 def listing(*headers: str) -> Table:
     """A table that folds long cells, URLs included, instead of cutting them."""
     return Table(*[Column(h, overflow="fold") for h in headers], box=box.SIMPLE_HEAD)
@@ -79,7 +99,7 @@ def list_(
 ) -> None:
     """List sources, tasks and detectors."""
     console = Console(highlight=False)
-    catalog = Catalog(sources or [])
+    catalog = catalog_of(sources)
     table = listing("source", "splits", "data", "license", "description")
     for name, source in catalog.sources.items():
         meta = source.meta()
@@ -117,7 +137,7 @@ def build(
 
     Builds every split, even of a source with a snapshot, and shows its rows per class."""
     console = Console(highlight=False)
-    found = Catalog(sources or []).source(source)
+    found = catalog_of(sources).source(source)
     classes = Schema.CLASS.categories.to_list()
     table = listing("split", "rows", *classes, *(["file"] if out else []))
     for column in table.columns[1 : 2 + len(classes)]:
@@ -165,20 +185,20 @@ def run(
     Scores the splits of the tasks with each variant of the detector, reusing the current
     readouts in the results folder, then shows the results."""
     console = Console(highlight=False)
-    catalog = Catalog(sources or [])
+    catalog = catalog_of(sources)
     state = PartialState()
     readouts = []
     detectors = Detector.find(detector, variant)
     try:
         for found in detectors:
-            readouts += Runner(found, catalog, state, results, rescore).run(task)
+            readouts += Runner(found, catalog, results, rescore, state).run(task)
     finally:
         state.destroy_process_group()
     if not state.is_main_process:
         return
     console.print()
     reporter = Report(catalog)
-    reporter.show(reporter.results(readouts, task), console)
+    reporter.show(reporter.results(readouts, task, detectors), console)
     console.print(f"all results: aidb report {results}", soft_wrap=True)
     name = detectors[0].name()
     if name in Detector.bundled():
@@ -210,7 +230,7 @@ def report(
     ] = None,
 ) -> None:
     """Show results, a table per task."""
-    reporter = Report(Catalog(sources or []))
+    reporter = Report(catalog_of(sources))
     if folders and revision:
         raise AidbError(f"--revision is a commit of {RESULTS_REPO}, not of local folders")
     origin = None
@@ -218,7 +238,7 @@ def report(
         folder, sha = Readouts.fetch(revision)
         folders, origin = [folder], f"results: {RESULTS_REPO}@{sha[:7]}"
     readouts = [found for folder in folders for found in Readouts.scan(folder)]
-    results = reporter.results(readouts, None)
+    results = reporter.results(readouts, None, coded(readouts))
     if results.is_empty():
         raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
     if format == "markdown":

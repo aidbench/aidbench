@@ -1,7 +1,6 @@
 """OpAI-Bench: human documents and eight cumulative AI edits each, with their AI share."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import HfApi, hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -62,7 +61,7 @@ class OpAiBench(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         names = HfApi().list_repo_files(REPO, repo_type="dataset", revision=REVISION)
         frames = [
             pl.read_csv(
@@ -73,7 +72,7 @@ class OpAiBench(Source):
             for name in sorted(names)
             if name.startswith(FILES)
         ]
-        return Dataset.from_polars(self.parse(pl.concat(frames)))
+        return self.parse(pl.concat(frames))
 
     def parse(self, df: pl.DataFrame) -> pl.DataFrame:
         """A trajectory per document and generator; a document's v0 repeats per generator."""

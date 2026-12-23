@@ -1,7 +1,6 @@
 """StoryScope: stories five LLMs wrote from the prompts of published short stories."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.flagged import Flagged
@@ -41,9 +40,9 @@ class StoryScope(Source):
             ),
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         path = hf_hub_download(REPO, "stories_test.parquet", repo_type="dataset", revision=REVISION)
-        return Dataset.from_polars(self.parse(pl.read_parquet(path)))
+        return self.parse(pl.read_parquet(path))
 
     def parse(self, prompts: pl.DataFrame) -> pl.DataFrame:
         """A row per prompt and a column per generator, unpivoted."""

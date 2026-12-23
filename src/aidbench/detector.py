@@ -1,8 +1,5 @@
 """A detector: its settings in a pydantic meta, and its readouts for a batch of rows."""
 
-import importlib
-import inspect
-import pkgutil
 from abc import ABC, abstractmethod
 
 import polars as pl
@@ -11,6 +8,7 @@ from pydantic import BaseModel
 
 import aidbench.detectors
 from aidbench.errors import AidbError
+from aidbench.scan import Scan
 from aidbench.schema import Schema
 
 PACKAGE = "aidbench.detectors"
@@ -34,12 +32,12 @@ READOUTS = pl.Schema(
 class DetectorMeta(BaseModel, frozen=True):
     variant: str  # the flavour: a model size, a compression engine
     version: int  # of the implementation: bump it when a change alters the readouts
-    repo: str | None  # the weights on HF
-    revision: str | None  # the weights revision
-    reference: str  # a paper or a model card
-    license: str  # of the weights
+    repo: str | None = None  # the weights on HF
+    revision: str | None = None  # the weights revision
+    reference: str = ""  # a paper or a model card
+    license: str = ""  # of the weights
     batch_size: int
-    mixed: bool  # whether its verdict can say mixed; a binary one says only human or ai
+    mixed: bool = False  # whether its verdict can say mixed; a binary one says only human or ai
 
 
 class Detector(ABC):
@@ -53,7 +51,12 @@ class Detector(ABC):
 
     @abstractmethod
     def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        """`READOUTS` per row of `INPUTS`, in order; `verdict` and `amount` may be left out."""
+        """`READOUTS` per row of `INPUTS`, in order, and its own `columns`; `verdict` and
+        `amount` may be left out."""
+
+    def columns(self) -> pl.Schema:
+        """Its own readout columns: `predict` gives them too, and the results keep them."""
+        return pl.Schema()
 
     def name(self) -> str:
         """Its module: `mesmer` for `aidbench.detectors.mesmer`, the full path for any other."""
@@ -61,28 +64,17 @@ class Detector(ABC):
 
     @staticmethod
     def bundled() -> list[str]:
-        return [m.name for m in pkgutil.iter_modules(aidbench.detectors.__path__)]
+        return Scan.names(aidbench.detectors)
 
     @staticmethod
     def find(name: str, variant: str | None) -> list[Detector]:
         """The detectors of a module, `aidbench.detectors.<name>` for a bare name; one variant
         if given."""
         path = name if "." in name else f"{PACKAGE}.{name}"
-        try:
-            module = importlib.import_module(path)
-        except ModuleNotFoundError as e:
-            if e.name is None or not f"{path}.".startswith(f"{e.name}."):
-                raise  # a dependency of the module is missing, not the module
+        found = Scan.instances(path, Detector)
+        if found is None:
             bundled = ", ".join(Detector.bundled())
-            raise AidbError(f"no detector {name!r}; bundled: {bundled}, or a dotted path") from e
-        found = [
-            cls()
-            for cls in vars(module).values()
-            if inspect.isclass(cls)
-            and issubclass(cls, Detector)
-            and cls.__module__ == module.__name__
-            and not inspect.isabstract(cls)
-        ]
+            raise AidbError(f"no detector {name!r}; bundled: {bundled}, or a dotted path")
         variants = [d.meta().variant for d in found]
         if len(set(variants)) < len(variants):
             raise AidbError(f"detector {name}: duplicate variants in {variants}")

@@ -4,8 +4,9 @@ import io
 import json
 import tarfile
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+from aidbench.download import Download
 
 
 class GitHub:
@@ -47,5 +48,4 @@ class GitHub:
 
     @staticmethod
     def get(url: str) -> bytes:
-        with urllib.request.urlopen(url) as resp:
-            return resp.read()
+        return Download.get(url)

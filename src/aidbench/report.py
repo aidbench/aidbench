@@ -11,7 +11,6 @@ from rich.text import Text
 
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector, DetectorMeta
-from aidbench.errors import AidbError
 from aidbench.results import Readouts
 from aidbench.task import RESULTS, SCOPE
 
@@ -27,67 +26,70 @@ class Report:
     def __init__(self, catalog: Catalog) -> None:
         self.catalog = catalog
 
-    def results(self, readouts: list[Readouts], tasks: list[str] | None) -> pl.DataFrame:
+    def results(
+        self,
+        readouts: list[Readouts],
+        tasks: list[str] | None = None,
+        detectors: list[Detector] | None = None,
+    ) -> pl.DataFrame:
         """`task`, `detector`, `variant`, `stale` and `RESULTS`, a row per metric and scope: of
-        `tasks`, or of every task with readouts when None."""
+        `tasks`, or of every task with readouts when None. `detectors` are the code's: readouts
+        of a variant not among them are skipped, those of another version are `stale`."""
+        names = tasks or list(self.catalog.tasks)
+        current = None
+        if detectors is not None:
+            current = {(d.name(), d.meta().variant): d.meta().version for d in detectors}
+        on: dict[tuple[str, str], list[str]] = {}  # the tasks on each split
+        for name in names:
+            source, task = self.catalog.task(name)
+            on.setdefault((source.meta().name, task.split), []).append(name)
         runs: dict[tuple[str, str], dict[tuple[str, str], Readouts]] = {}
         for found in readouts:
             s = found.stamp
             runs.setdefault((s.detector, s.variant), {})[(s.source, s.split)] = found
-        rows: dict[tuple[str, str], pl.DataFrame] = {}  # each split loaded once
+        counts: dict[tuple[str, str], int] = {}  # the rows of each split, loaded once
+        rows: dict[str, pl.DataFrame] = {}  # those of each task, without their text
         parts = []
         for (detector, variant), splits in runs.items():
             label = f"{detector} {variant}"
-            current = Report.version(detector, variant)
-            if current is None:
+            if current is not None and (detector, variant) not in current:
                 log.warning(f"{label}: no such detector variant in the code; skipped")
                 continue
             versions = {json.dumps(r.stamp.version) for r in splits.values()}
             if len(versions) > 1:
                 log.warning(f"{label}: splits scored by {len(versions)} versions, rerun them")
-            stale = set()
-            for name in tasks or list(self.catalog.tasks):
+            for name in names:
                 source, task = self.catalog.task(name)
                 key = (source.meta().name, task.split)
-                if key not in splits or key in stale:
+                if key not in splits:
                     continue
+                if key not in counts:
+                    split = source.load(task.split)
+                    counts[key] = len(split)
+                    rows |= {other: self.catalog.task(other)[1].rows(split) for other in on[key]}
                 stamp, snapshot = splits[key].stamp, source.meta().snapshot
                 revision = snapshot.revision if snapshot else None
-                if stamp.revision != revision:
-                    log.warning(
-                        f"{label} {'/'.join(key)}: scored on data revision {stamp.revision}, the "
-                        f"source pins {revision}; skipped, rerun it"
-                    )
-                    stale.add(key)
-                    continue
-                if key not in rows:
-                    rows[key] = source.load(task.split).drop("text")
-                if len(rows[key]) != stamp.rows:
-                    log.warning(
-                        f"{label} {'/'.join(key)}: scored on {stamp.rows:,} rows, the data has "
-                        f"{len(rows[key]):,}; skipped, rerun it"
-                    )
-                    stale.add(key)
+                fresh = stamp.model_copy(update={"revision": revision, "rows": counts[key]})
+                reason = stamp.stale(fresh)
+                if reason is not None:
+                    if name == on[key][0]:  # once per split, not per task on it
+                        log.warning(f"{label} {'/'.join(key)}: {reason}; skipped, rerun it")
                     continue
                 meta = DetectorMeta.model_validate(stamp.meta)
-                results = task.evaluate(rows[key], splits[key].frame, meta)
+                results = task.evaluate(rows[name], splits[key].frame, meta)
                 labels = {"task": name, "detector": detector, "variant": variant}
-                flag = pl.lit(stamp.version != current).alias("stale")
+                old = current is not None and stamp.version != current[detector, variant]
                 parts.append(
-                    results.select(*[pl.lit(v).alias(k) for k, v in labels.items()], flag, *RESULTS)
+                    results.select(
+                        *[pl.lit(v).alias(k) for k, v in labels.items()],
+                        pl.lit(old).alias("stale"),
+                        *RESULTS,
+                    )
                 )
         schema = pl.Schema(
             {"task": pl.String, "detector": pl.String, "variant": pl.String, "stale": pl.Boolean}
         )
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
-
-    @staticmethod
-    def version(detector: str, variant: str) -> int | None:
-        """The code's version of a detector variant; None when the code has no such variant."""
-        try:
-            return Detector.find(detector, variant)[0].meta().version
-        except AidbError:
-            return None
 
     def markdown(self, results: pl.DataFrame) -> str:
         """A section per task: its title and its board, the top cells in bold."""

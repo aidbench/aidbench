@@ -4,7 +4,6 @@ import json
 import re
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.auroc import Auroc
@@ -55,7 +54,7 @@ class AiAbstracts(Source):
     def columns(self) -> pl.Schema:
         return pl.Schema({"variant": pl.String})  # the directory: which rewrite it is
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         github = GitHub(REPO, REF)
         found = [(path, FILE.fullmatch(path)) for path in sorted(github.paths())]
         matched = [(path, match) for path, match in found if match]
@@ -68,7 +67,7 @@ class AiAbstracts(Source):
                 "abstract": [json.loads(raw)["abstract"] for raw in raws],
             }
         )
-        return Dataset.from_polars(self.parse(files))
+        return self.parse(files)
 
     def parse(self, files: pl.DataFrame) -> pl.DataFrame:
         """An abstract per file, with its field, variant directory and paper id."""

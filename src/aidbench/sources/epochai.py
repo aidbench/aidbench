@@ -3,7 +3,6 @@
 import io
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.auroc import Auroc
@@ -60,11 +59,11 @@ class EpochAi(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         files = GitHub(REPO, REF).tarball()
         table = pl.read_csv(io.BytesIO(files[TABLE]), infer_schema_length=None)
         texts = [files[path].decode("utf-8") for path in table["file"]]
-        return Dataset.from_polars(self.parse(table, texts))
+        return self.parse(table, texts)
 
     def parse(self, table: pl.DataFrame, texts: list[str]) -> pl.DataFrame:
         """A generated passage is a basic prompt or a style imitation of one author's."""

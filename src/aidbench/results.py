@@ -47,7 +47,7 @@ class Stamp(BaseModel, frozen=True):
 
 class Readouts(BaseModel, frozen=True, arbitrary_types_allowed=True):
     stamp: Stamp
-    frame: pl.DataFrame  # `sample_id` and `READOUTS`
+    frame: pl.DataFrame  # `sample_id`, `READOUTS` and the detector's own columns
 
     def save(self, root: Path) -> Path:
         """Writes the parquet, then the stamp; returns the stamp's path."""
@@ -70,7 +70,7 @@ class Readouts(BaseModel, frozen=True, arbitrary_types_allowed=True):
         return [Readouts.load(path) for path in sorted(folder.rglob("*.yml"))]
 
     @staticmethod
-    def fetch(revision: str | None) -> tuple[Path, str]:
+    def fetch(revision: str | None = None) -> tuple[Path, str]:
         """`RESULTS_REPO` at a revision, the latest when None: its local folder and commit sha."""
         sha = HfApi().dataset_info(RESULTS_REPO, revision=revision).sha
         assert sha is not None

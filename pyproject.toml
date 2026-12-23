@@ -8,6 +8,7 @@ requires-python = ">=3.14"
 dynamic = ["version"]  # the git tag, through hatch-vcs
 dependencies = [
     "accelerate>=1.15",
+    "aiohttp>=3.14",  # `datasets` downloads plain URLs through it
     "datasets>=5.0",
     "huggingface_hub>=2.4",
     "numpy>=2",
@@ -67,7 +68,7 @@ markers = [
     "network: downloads an upstream source",
     "detectors: loads a bundled detector's weights; run with -m detectors",
 ]
-addopts = ["-m", "not detectors"]
+addopts = ["-m", "not network and not detectors"]
 
 [tool.ruff]
 line-length = 100

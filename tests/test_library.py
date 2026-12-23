@@ -1,0 +1,124 @@
+"""The library end to end, as a project with its own detector, data and tasks wires it."""
+
+from pathlib import Path
+
+import polars as pl
+import pytest
+import torch
+from fakes.oracle import Right
+from fakes.toy import Toy
+from polars.testing import assert_frame_equal
+
+from aidbench import Catalog, Detector, DetectorMeta, Local, Metric, Report, Runner, Task
+from aidbench.metric import NONE
+from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.flagged import Flagged
+
+MINE = pl.DataFrame(
+    {
+        "sample_id": ["mine:0", "mine:1", "mine:2", "mine:3"],
+        "text": ["human 0.0", "human 0.0", "edited 0.5", "generated 1.0"],
+        "cls": ["human", "human", "edited", "generated"],
+    }
+)
+PLAIN = ~pl.col("text").str.starts_with("edited")  # the toy rows no one edited
+TASKS = ["mine", "toy", "toy-plain"]
+
+
+class Checkpoint(Detector):
+    """A detector built from a run's name, with a column of its own."""
+
+    def __init__(self, run: str) -> None:
+        self.run = run
+        self.scored = 0
+
+    def name(self) -> str:
+        return "mine"
+
+    def meta(self) -> DetectorMeta:
+        return DetectorMeta(variant=self.run, version=1, batch_size=3, mixed=True)
+
+    def columns(self) -> pl.Schema:
+        return pl.Schema({"length": pl.Int32})
+
+    def load(self, device: torch.device) -> None:
+        self.oracle = Right()
+
+    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+        self.scored += len(rows)
+        return self.oracle.predict(rows).with_columns(length=rows["text"].str.len_chars())
+
+
+class Length(Metric, frozen=True):
+    """The mean of a detector's own `length`; no value for a detector without it."""
+
+    def name(self) -> str:
+        return "length"
+
+    def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
+        if "length" not in rows.columns:
+            return NONE
+        return rows.select(scope=pl.lit("all"), n=pl.len(), value=pl.col("length").mean())
+
+
+@pytest.fixture
+def catalog() -> Catalog:
+    catalog = Catalog([Toy()])
+    mine = Task(name="mine", split="test", lead=Auroc(), metrics=[Flagged()])
+    catalog.add(Local("mine", {"test": MINE}, [mine]))
+    plain = Task(name="toy-plain", split="test", lead=Auroc(), metrics=[Length()], where=PLAIN)
+    catalog.add_task("toy", plain)
+    return catalog
+
+
+def value(results: pl.DataFrame, task: str, metric: str, scope: str = "all") -> float:
+    [found] = results.filter(task=task, metric=metric, scope=scope)["value"]
+    return found
+
+
+def test_own_detector_data_and_tasks(catalog: Catalog, tmp_path: Path) -> None:
+    detector = Checkpoint("run-1")
+    readouts = Runner(detector, catalog, tmp_path).run(TASKS)
+    stamps = {(r.stamp.detector, r.stamp.variant, r.stamp.source) for r in readouts}
+    assert stamps == {("mine", "run-1", "mine"), ("mine", "run-1", "toy")}
+    assert detector.scored == len(MINE) + len(Toy().built("test"))
+
+    results = Report(catalog).results(readouts, TASKS)
+    assert set(results["task"]) == set(TASKS)
+    assert value(results, "mine", "auroc") == pytest.approx(1.0)
+    assert value(results, "mine", "flagged", "human") == pytest.approx(0.0)
+    assert value(results, "toy-plain", "auroc") == pytest.approx(1.0)
+    kept = Toy().built("test").filter(PLAIN)
+    assert results.filter(task="toy-plain", metric="auroc")["n"].to_list() == [len(kept)]
+    assert value(results, "toy-plain", "length") == pytest.approx(
+        kept["text"].str.len_chars().mean()
+    )
+
+
+def test_a_second_run_reads_the_first(catalog: Catalog, tmp_path: Path) -> None:
+    first = Runner(Checkpoint("run-1"), catalog, tmp_path).run(TASKS)
+    again = Checkpoint("run-1")
+    second = Runner(again, catalog, tmp_path).run(TASKS)
+    assert again.scored == 0
+    for one, other in zip(first, second, strict=True):
+        assert one.stamp == other.stamp
+        assert_frame_equal(one.frame, other.frame)
+    other_run = Checkpoint("run-2")
+    Runner(other_run, catalog, tmp_path).run(TASKS)
+    assert other_run.scored > 0
+
+
+def test_next_to_other_detectors(catalog: Catalog) -> None:
+    """A new task on a split reads the readouts others already have for it."""
+    readouts = Runner(Checkpoint("run-1"), catalog).run(TASKS)
+    others = [
+        found
+        for detector in Detector.find("fakes.oracle", None)
+        for found in Runner(detector, catalog).run(["toy"])
+    ]
+    report = Report(catalog)
+    results = report.results([*others, *readouts], ["toy", "toy-plain"])
+    board = results.filter(task="toy-plain", metric="auroc")
+    assert set(board["variant"]) == {"run-1", "right", "human", "ai", "noverdict"}
+    assert results.filter(detector="fakes.oracle", metric="length").is_empty()
+    assert "run-1" in report.markdown(results)

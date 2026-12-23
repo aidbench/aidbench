@@ -3,7 +3,7 @@
 from typing import cast
 
 import polars as pl
-from datasets import Dataset, load_dataset
+from datasets import load_dataset
 
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
@@ -49,10 +49,10 @@ class WasItAi(Source):
             }
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         raw = load_dataset(REPO, data_files="data/benchmark.parquet", revision=REVISION)
         rows = cast(pl.DataFrame, raw["train"].to_polars())  # an iterator only when batched
-        return Dataset.from_polars(self.parse(rows))
+        return self.parse(rows)
 
     def parse(self, rows: pl.DataFrame) -> pl.DataFrame:
         """English rows whose text the set redistributes; `condition` is the set's label."""

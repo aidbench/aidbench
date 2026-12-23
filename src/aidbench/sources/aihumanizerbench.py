@@ -1,7 +1,6 @@
 """AI Humanizer Benchmark (UndetectedGPT's team): monthly AI texts and each humanizer's rewrite."""
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.bypass import Bypass
@@ -46,7 +45,7 @@ class AiHumanizerBench(Source):
     def columns(self) -> pl.Schema:
         return OWN
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         tables = {
             table: pl.read_ndjson(
                 hf_hub_download(
@@ -56,7 +55,7 @@ class AiHumanizerBench(Source):
             )
             for table in ["tests", "samples"]
         }
-        return Dataset.from_polars(self.parse(**tables))
+        return self.parse(**tables)
 
     def parse(self, tests: pl.DataFrame, samples: pl.DataFrame) -> pl.DataFrame:
         """A `source` row per sample and a row per completed rewrite, under the tool's slug."""

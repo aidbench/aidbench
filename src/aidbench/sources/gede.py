@@ -7,7 +7,6 @@ import zipfile
 from pathlib import Path
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.github import GitHub
 from aidbench.metrics.auroc import Auroc
@@ -68,14 +67,14 @@ class Gede(Source):
     def columns(self) -> pl.Schema:
         return pl.Schema({"level": pl.String})  # the contribution level behind `condition`
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         archive = zipfile.ZipFile(io.BytesIO(GitHub(REPO, REF).raw(PATH)))
         with tempfile.TemporaryDirectory() as tmp:  # in WAL mode: sqlite can't open it in memory
             db = Path(archive.extract(archive.namelist()[0], tmp))
             con = sqlite3.connect(f"file:{db}?mode=ro&immutable=1", uri=True)
             essays = pl.read_database(ESSAYS, con, infer_schema_length=None)
             con.close()
-        return Dataset.from_polars(self.parse(essays))
+        return self.parse(essays)
 
     def parse(self, essays: pl.DataFrame) -> pl.DataFrame:
         """The blanked AAE human essays are dropped; an edit of one gets no distance."""

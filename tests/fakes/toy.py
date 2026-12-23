@@ -1,7 +1,6 @@
 """A source built locally: each row's text is its class and its share of AI words."""
 
 import polars as pl
-from datasets import Dataset
 
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.bypass import Bypass
@@ -32,8 +31,8 @@ class Toy(Source):
     def columns(self) -> pl.Schema:
         return pl.Schema({"distance": pl.Float32})
 
-    def build(self, split: str) -> Dataset:
-        return Dataset.from_dict(
+    def build(self, split: str) -> pl.DataFrame:
+        return pl.DataFrame(
             {
                 "sample_id": [f"toy:{split}:{i}" for i in range(len(ROWS))],
                 "text": [f"{cls} {share}" for cls, share in ROWS],

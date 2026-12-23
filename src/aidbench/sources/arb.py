@@ -3,7 +3,6 @@
 import logging
 
 import polars as pl
-from datasets import Dataset
 from huggingface_hub import hf_hub_download
 
 from aidbench.metrics.auroc import Auroc
@@ -52,12 +51,12 @@ class Arb(Source):
             ),
         )
 
-    def build(self, split: str) -> Dataset:
+    def build(self, split: str) -> pl.DataFrame:
         path = hf_hub_download(REPO, "data/arb.parquet", repo_type="dataset", revision=REVISION)
         texts = pl.read_parquet(path)
         rows = self.parse(texts)
         log.info(f"arb/{split}: {len(texts) - len(rows)} of {len(texts)} under {MIN_WORDS} words")
-        return Dataset.from_polars(rows)
+        return rows
 
     def parse(self, texts: pl.DataFrame) -> pl.DataFrame:
         """A row per text; `source_text` is a rewrite's input, the human text on `h2l`."""
