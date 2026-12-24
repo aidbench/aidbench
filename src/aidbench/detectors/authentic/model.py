@@ -1,7 +1,7 @@
 """Authentic v1's model, a PyTorch port of the `Detector` of its `model/train.py` (MLX, the only
 runtime its repo ships), with `surprisal=True` as its run was trained:
-- Qwen3.5-2B-Base in bf16, LoRA on every projection of its last 16 layers (mlx_lm's `LoRALinear`:
-  the base output plus `scale` times `(x @ lora_a) @ lora_b`, computed in fp32, cast back);
+- Qwen3.5-2B-Base in bf16, LoRA on every projection of its last 16 layers, as peft layers (its
+  mlx_lm `LoRALinear`: the base output plus `scale` times the LoRA's, computed in fp32, cast back);
 - the first layers, which have no LoRA, run once (`trunk`); the rest run twice: with LoRA for the
   heads, without it for the base model's surprisal and entropy of each next token
   (`surprisal_features`), whose mean and spread per text feed the document head;
@@ -12,6 +12,8 @@ import json
 
 import torch
 from huggingface_hub import hf_hub_download
+from peft import LoraConfig, LoraModel
+from peft.tuners.lora import LoraLayer
 from safetensors.torch import load_file
 from torch import nn
 from torch.nn import functional as F
@@ -26,23 +28,6 @@ BASE = "model.language_model."  # the text tower's keys in the base checkpoint
 DOC_STATS = 6  # per text: mean and spread of surprisal, entropy and their difference
 FEATURE_SCALE = 5.0  # nats; brings typical values near 1
 FEATURE_CHUNK = 4  # rows per base-model pass: full-vocabulary logits are large
-
-
-class LoRALinear(nn.Module):
-    def __init__(self, linear: nn.Linear, a: torch.Tensor, b: torch.Tensor, scale: float) -> None:
-        super().__init__()
-        self.linear = linear
-        self.lora_a = nn.Parameter(a, requires_grad=False)  # (in, rank), fp32
-        self.lora_b = nn.Parameter(b, requires_grad=False)  # (rank, out), fp32
-        self.scale = scale
-        self.on = True
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        y = self.linear(x)
-        if not self.on:
-            return y  # its `base_model` sets the scale to 0: y + 0
-        z = (x.float() @ self.lora_a) @ self.lora_b
-        return y + (self.scale * z).to(x.dtype)
 
 
 class AuthenticModel(nn.Module):
@@ -77,17 +62,23 @@ class AuthenticModel(nn.Module):
         body.load_state_dict(state, strict=True, assign=True)
         # the rotary frequencies are a buffer the checkpoint does not hold
         body.rotary_emb = Qwen3_5TextRotaryEmbedding(body.config).to(device)
-        weights = load_file(hf_hub_download(repo, "weights.safetensors", revision=revision))
+        path = hf_hub_download(repo, "weights.safetensors", revision=revision)
+        weights = load_file(path, device=str(device))
         lora = {k.removeprefix(LM): v for k, v in weights.items() if k.startswith(LM)}
-        for key in sorted(k for k in lora if k.endswith(".lora_a")):
-            path = key.removesuffix(".lora_a")
-            parent, name = path.rsplit(".", 1)
-            owner = body.get_submodule(parent)
-            linear = getattr(owner, name)
-            a, b = lora.pop(key).to(device), lora.pop(f"{path}.lora_b").to(device)
-            setattr(owner, name, LoRALinear(linear, a, b, scale))
-        if lora:
-            raise ValueError(f"{repo}: unmatched LoRA weights {sorted(lora)[:4]}")
+        paths = [k.removesuffix(".lora_a") for k in lora if k.endswith(".lora_a")]
+        rank = lora[f"{paths[0]}.lora_a"].shape[1]
+        # peft scales by alpha / r, so a float alpha gives its scale exactly
+        adapters = LoraConfig(r=rank, lora_alpha=scale * rank, target_modules=paths)  # ty: ignore[invalid-argument-type]
+        LoraModel(body, adapters, "default", low_cpu_mem_usage=True)  # in place
+        # its matrices are (in, rank) and (rank, out), peft's transposed; assigned, they stay fp32
+        ours = {
+            f"{path}.lora_{side.upper()}.default.weight": lora[f"{path}.lora_{side}"].T.contiguous()
+            for path in paths
+            for side in "ab"
+        }
+        missing, unexpected = body.load_state_dict(ours, strict=False, assign=True)
+        if len(ours) != len(lora) or unexpected or any("lora_" in k for k in missing):
+            raise ValueError(f"{repo}: unmatched LoRA weights {[*unexpected, *missing][:4]}")
         hidden = body.config.hidden_size
         model = AuthenticModel(body, hidden, weights["doc.weight"].shape[0] - 1)
         heads = {
@@ -104,7 +95,7 @@ class AuthenticModel(nn.Module):
         model.first = min(
             i
             for i, layer in enumerate(body.layers)
-            if any(isinstance(m, LoRALinear) for m in layer.modules())
+            if any(isinstance(m, LoraLayer) for m in layer.modules())
         )
         return model.eval()
 
@@ -120,8 +111,8 @@ class AuthenticModel(nn.Module):
 
     def lora(self, on: bool) -> None:
         for m in self.body.modules():
-            if isinstance(m, LoRALinear):
-                m.on = on
+            if isinstance(m, LoraLayer):
+                m.enable_adapters(on)
 
     def surprisal(self, h0: torch.Tensor, x: torch.Tensor, n: torch.Tensor) -> torch.Tensor:
         """Per text (B, 6): the mean and spread of next-token surprisal, entropy and their
