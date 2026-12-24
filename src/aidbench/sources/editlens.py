@@ -73,9 +73,9 @@ class EditLens(Source):
             Task(
                 name=name,
                 split=split,
-                lead=Auroc(),
+                lead=TprAtFpr(fpr=0.01),
                 metrics=[
-                    TprAtFpr(fpr=0.01),
+                    Auroc(),
                     Flagged(),
                     MacroF1(),
                     Spearman(readout="amount", target="cosine_score"),

@@ -60,27 +60,38 @@ results/slopscore/base/wasitai/test: not scored yet, scoring
 slopscore base: loading on cuda
 scoring wasitai/test with slopscore base: 100%|██████████| 1561/1561 [00:03<00:00, 478text/s]
 
-wasitai (wasitai/test, 389 human, 5 edited, 1,167 generated)
+slopscore base
 
-                     auroc  tpr@1%fpr             flagged
- detector   variant            edited  generated    human  edited  generated
- ───────────────────────────────────────────────────────────────────────────
- slopscore  base     0.669      0.000      0.082    0.023   0.000      0.160
+tpr@1%fpr: the AI above the cut that flags 1% of the humans
+
+ eval set  human  edited  generated  auroc
+ ─────────────────────────────────────────
+ wasitai     389   0.000      0.082  0.669
+
+flagged, humans: the humans its own verdict flags
+
+ eval set  human  flagged
+ ────────────────────────
+ wasitai     389    0.023
 ```
 
-A row per detector variant, a column per metric; a metric that differs by class has a column
-per class (`cls`: human, edited, generated) under it. The rows are sorted by the task's lead
-metric, its first column; in every other column the best three are in bold.
+`aidb report results/slopscore` shows a detector on every eval set it has readouts for: a few
+tables per variant, a row per eval set (a task). `results/slopscore/base` shows one variant.
 
-- `auroc`: the chance an AI row (edited or generated) outscores a human row.
-- `tpr@1%fpr`: the share of AI rows above the cut that flags 1% of the task's humans.
-- `flagged`: the share the detector's own verdict doesn't call human; on humans, its FPR.
-- `f1`: macro-F1 of the three-way verdict (human, mixed, ai) against human, edited, generated;
-  only for a detector whose meta has `mixed=True`, a dash for a binary one.
+- `tpr@1%fpr`: the share of AI rows scored above the cut that flags 1% of the set's humans, by
+  class (`cls`: edited, generated). Next to it, the set's humans and `auroc`, the chance an AI
+  row outscores a human row, which most detectors saturate.
+- `tpr@5%fpr`: the same at 5%, for the sets with too few humans for a 1% cut.
+- `bypass`: on humanized AI text, 1 - the mean AI share the detector gives it.
+- `flagged, sets without humans`: the share of AI rows the detector's own verdict doesn't call
+  human, on the sets that are all AI.
+- `flagged, humans`: the share of humans its verdict flags, its FPR, on every set with humans.
 
-`aidb report` renders the leaderboard: every result of the HF dataset `aidbench/results`, side by
-side (`--revision <sha>` for a past commit), or those of the local folders it is given;
-`--format markdown` prints the tables for a pull request or a README.
+A set is in the table of its task's lead metric, and in the `flagged` tables when the detector
+has a verdict. A dash is a class the set doesn't have. The task's other metrics (`f1`, the
+macro-F1 of a three-way verdict; `spearman_amount`; a set's own) are not shown: `--out DIR`
+writes every number to `DIR/report.json`. `--format markdown` prints the tables for a pull
+request or a README.
 
 A run uses the first GPU, or the CPU when there is none (`ACCELERATE_USE_CPU=1` forces it). On
 more GPUs, a copy of the model on each scores its share of the batches, with the same
@@ -105,9 +116,8 @@ Nothing but `version` is checked of the detector: a change that alters the reado
 
 The official results are the HF dataset `aidbench/results`, in the same layout, the latest per
 split; its history keeps the older ones. A leaderboard is reproduced by an aidbench commit and a
-commit of `aidbench/results`, which `aidb report` prints under its tables. `aidb report` shows a
-result scored by another `version` than the code's flagged with †, and skips one scored on other
-data than the source pins.
+commit of `aidbench/results`. `aidb report` marks an eval set scored by another `version` than
+the code's with †, and skips one scored on other data than the source pins.
 
 Maintainers publish a bundled detector's results after a run (needs write access):
 
@@ -177,20 +187,21 @@ import polars as pl
 from aidbench import Catalog, Local, Report, Runner, Task
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 
 catalog = Catalog.bundled()  # or Catalog([...]): your own sources only
 catalog.add(
     Local(  # rows you already have: a frame or a parquet file per split
         name="tickets",
         splits={"test": Path("data/tickets.parquet")},
-        tasks=[Task(name="tickets", split="test", lead=Auroc(), metrics=[Flagged()])],
+        tasks=[Task(name="tickets", split="test", lead=TprAtFpr(fpr=0.01), metrics=[Auroc()])],
     )
 )
 short = Task(
     name="wasitai-short",  # your own task on a bundled source
     split="test",
-    lead=Auroc(),
-    metrics=[Flagged()],
+    lead=TprAtFpr(fpr=0.01),
+    metrics=[Auroc(), Flagged()],
     where=pl.col("text").str.len_chars() < 500,
 )
 catalog.add_task("wasitai", short)
@@ -211,12 +222,14 @@ results = Report(catalog).results(readouts)
   `Source` subclass takes constructor arguments too, when the rows need building.
 - A task's `where` can read every column of the split, `text` included; the metrics get the rows
   it keeps, without their text. A new task on a split reuses the split's readouts.
+- A task's `lead` is the metric the report shows it by, in a table with the other tasks of that
+  lead; its `metrics` are in the results frame.
 - A metric of yours subclasses `aidbench.Metric`; one that reads a detector's own column
   returns `aidbench.metric.NONE` for a detector without it.
 - Progress goes to the `aidbench` logger at INFO; the CLI prints it, a library user configures
   logging.
 
-Your detector next to the published results, on the tasks you choose:
+Your detector and a published one on the tasks you choose, each with its own tables:
 
 ```python
 from aidbench import Readouts
@@ -224,8 +237,9 @@ from rich.console import Console
 
 folder, sha = Readouts.fetch()  # aidbench/results, the latest commit
 report = Report(catalog)
-board = report.results([*Readouts.scan(folder), *readouts], ["wasitai", "wasitai-short"])
-report.show(board, Console())  # or report.markdown(board)
+published = Readouts.scan(folder / "mesmer")
+both = report.results([*published, *readouts], ["wasitai", "wasitai-short"])
+report.show(both, Console())  # or report.markdown(both)
 ```
 
 On several GPUs the same script runs under `accelerate launch --num_processes N`: every process

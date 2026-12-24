@@ -13,12 +13,12 @@ RESULTS = pl.Schema({"scope": SCOPE, "metric": pl.String, "n": pl.Int64, "value"
 class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
     name: str
     split: str
-    lead: Metric  # sorts the board: one value per detector, in one scope
-    metrics: list[Metric]  # the board's other columns
+    lead: Metric  # the main one: the report has a table per lead, a row per task
+    metrics: list[Metric]  # the others
     where: pl.Expr = pl.lit(True)  # the rows of the split on the task
 
     def reported(self) -> list[Metric]:
-        """The lead, then the other metrics: the board's columns in order."""
+        """The lead, then the other metrics."""
         return [self.lead, *self.metrics]
 
     def rows(self, split: pl.DataFrame) -> pl.DataFrame:
@@ -46,8 +46,4 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
             for metric in self.reported()
             if metric.applies(detector)
         ]
-        results = pl.concat(parts).drop_nulls("value")
-        scopes = results.filter(pl.col("metric") == self.lead.name())["scope"].to_list()
-        if len(scopes) > 1:
-            raise ValueError(f"task {self.name}: lead {self.lead.name()} gives scopes {scopes}")
-        return results
+        return pl.concat(parts).drop_nulls("value")

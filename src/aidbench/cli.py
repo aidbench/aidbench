@@ -73,17 +73,6 @@ def catalog_of(modules: list[str] | None) -> Catalog:
     return catalog
 
 
-def coded(readouts: list[Readouts]) -> list[Detector]:
-    """The detectors the readouts name that the code has."""
-    found = []
-    for name in dict.fromkeys(r.stamp.detector for r in readouts):
-        try:
-            found += Detector.find(name, None)
-        except AidbError:
-            pass  # not in the code: the report skips its readouts
-    return found
-
-
 def listing(*headers: str) -> Table:
     """A table that folds long cells, URLs included, instead of cutting them."""
     return Table(*[Column(h, overflow="fold") for h in headers], box=box.SIMPLE_HEAD)
@@ -199,8 +188,8 @@ def run(
     console.print()
     reporter = Report(catalog)
     reporter.show(reporter.results(readouts, task, detectors), console)
-    console.print(f"all results: aidb report {results}", soft_wrap=True)
     name = detectors[0].name()
+    console.print(f"all results: aidb report {results / name}", soft_wrap=True)
     if name in Detector.bundled():
         upload = f"hf upload {RESULTS_REPO} {results / name} {name} --repo-type dataset"
         console.print(f"to publish: {upload}", soft_wrap=True)
@@ -208,18 +197,13 @@ def run(
 
 @app.command()
 def report(
-    folders: Annotated[
-        list[Path] | None,
+    folder: Annotated[
+        Path,
         typer.Argument(
-            metavar="[DIR]...",
-            help=f"a local results folder, or a detector or variant folder in it; {RESULTS_REPO} "
-            "when left out",
+            metavar="DIR",
+            help="a detector's folder of readouts, results/<detector>, or one variant's in it",
         ),
-    ] = None,
-    revision: Annotated[
-        str | None,
-        typer.Option(metavar="SHA", help=f"the commit of {RESULTS_REPO}; the latest when left out"),
-    ] = None,
+    ],
     sources: Sources = None,
     format: Annotated[
         Literal["ascii", "markdown"],
@@ -229,24 +213,27 @@ def report(
         Path | None, typer.Option(metavar="DIR", help="also write DIR/report.json")
     ] = None,
 ) -> None:
-    """Show results, a table per task."""
+    """Show a detector's results.
+
+    For each of its variants, tables with a row per eval set: one per lead metric, then the
+    flag rates of its own verdict."""
     reporter = Report(catalog_of(sources))
-    if folders and revision:
-        raise AidbError(f"--revision is a commit of {RESULTS_REPO}, not of local folders")
-    origin = None
-    if not folders:
-        folder, sha = Readouts.fetch(revision)
-        folders, origin = [folder], f"results: {RESULTS_REPO}@{sha[:7]}"
-    readouts = [found for folder in folders for found in Readouts.scan(folder)]
-    results = reporter.results(readouts, None, coded(readouts))
+    readouts = Readouts.scan(folder)
+    names = sorted({found.stamp.detector for found in readouts})
+    if len(names) != 1:
+        found = f"the readouts of {len(names)} detectors" if names else "no readouts"
+        raise AidbError(f"{folder} has {found}; a report is of one: results/<detector>")
+    try:
+        coded = Detector.find(names[0], None)
+    except AidbError:
+        coded = None  # not in the code: every readout counts, none is checked for its version
+    results = reporter.results(readouts, None, coded)
     if results.is_empty():
         raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
     if format == "markdown":
         typer.echo(reporter.markdown(results))
     else:
         reporter.show(results, Console(highlight=False))
-    if origin is not None:
-        typer.echo(f"\n{origin}")
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "report.json").write_text(json.dumps(results.to_dicts(), indent=1) + "\n")

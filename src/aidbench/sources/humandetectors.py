@@ -105,7 +105,7 @@ class HumanDetectors(Source):
             Task(
                 name="humandetectors",
                 split="test",
-                lead=Auroc(),
-                metrics=[TprAtFpr(fpr=0.05), Flagged(), MacroF1()],  # 1% of 150 is one text
+                lead=TprAtFpr(fpr=0.05),  # 1% of 150 is one text
+                metrics=[Auroc(), Flagged(), MacroF1()],
             )
         ]

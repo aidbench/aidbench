@@ -9,9 +9,6 @@ class Bypass(Metric, frozen=True):
     def name(self) -> str:
         return "bypass"
 
-    def higher(self, scope: str) -> bool:
-        return False  # a bypass is missed AI
-
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         ai = pl.coalesce("amount", (pl.col("verdict") != "human").cast(pl.Float64))
         judged = rows.select(ai=ai).drop_nulls()

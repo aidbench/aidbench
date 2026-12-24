@@ -109,9 +109,9 @@ class IdeaShift(Source):
             Task(
                 name="ideashift",
                 split="test",
-                lead=Auroc(),
+                lead=TprAtFpr(fpr=0.05),  # 1% of the 234 humans would be two texts
                 metrics=[
-                    TprAtFpr(fpr=0.05),  # 1% of the 234 humans would be two texts
+                    Auroc(),
                     Flagged(),
                     MacroF1(),
                     Spearman(readout="score", target="level"),  # over the generated levels

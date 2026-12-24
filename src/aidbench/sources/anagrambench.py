@@ -90,8 +90,8 @@ class AnagramBench(Source):
             Task(
                 name="anagrambench",
                 split="test",
-                lead=Auroc(),
-                metrics=[TprAtFpr(fpr=0.01), Flagged(), MacroF1()],
+                lead=TprAtFpr(fpr=0.01),
+                metrics=[Auroc(), Flagged(), MacroF1()],
                 where=pl.col("condition") != "light",  # neither class
             )
         ]

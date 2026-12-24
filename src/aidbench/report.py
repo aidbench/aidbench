@@ -1,4 +1,4 @@
-"""The results of detector variants on tasks: one frame, shown as a table per task."""
+"""The results of detector variants on tasks: one frame, shown as tables with a row per eval set."""
 
 import json
 import logging
@@ -11,20 +11,36 @@ from rich.text import Text
 
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector, DetectorMeta
+from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.results import Readouts
 from aidbench.task import RESULTS, SCOPE
 
 MISSING = "—"
-ALL = "all"
-TOP = 3  # cells in bold per column
-STALE = "†"  # marks a variant scored by another version than the code's
+SET = "eval set"  # the first column of every table
+STALE = "†"  # marks an eval set scored by another version than the code's
 FOOTNOTE = f"{STALE} scored by another version of the detector than the code's; rerun it"
+AUROC, FLAGGED = Auroc().name(), Flagged().name()
 log = logging.getLogger(__name__)
 
 
 class Report:
     def __init__(self, catalog: Catalog) -> None:
         self.catalog = catalog
+        self.loaded: dict[tuple[str, str], int] = {}  # the splits loaded so far: their row counts
+        self.kept: dict[str, pl.DataFrame] = {}  # the rows of the tasks on them, without the text
+
+    def rows(self, name: str) -> pl.DataFrame:
+        """A task's rows without their text; its split is loaded once, for every task on it."""
+        if name not in self.kept:
+            source, task = self.catalog.task(name)
+            key = (source.meta().name, task.split)
+            split = source.load(task.split)
+            self.loaded[key] = len(split)
+            tasks = [t for s, t in self.catalog.tasks.values() if (s.meta().name, t.split) == key]
+            self.kept |= {t.name: t.rows(split) for t in tasks}
+        return self.kept[name]
 
     def results(
         self,
@@ -35,50 +51,42 @@ class Report:
         """`task`, `detector`, `variant`, `stale` and `RESULTS`, a row per metric and scope: of
         `tasks`, or of every task with readouts when None. `detectors` are the code's: readouts
         of a variant not among them are skipped, those of another version are `stale`."""
-        names = tasks or list(self.catalog.tasks)
         current = None
         if detectors is not None:
             current = {(d.name(), d.meta().variant): d.meta().version for d in detectors}
         on: dict[tuple[str, str], list[str]] = {}  # the tasks on each split
-        for name in names:
+        for name in tasks or list(self.catalog.tasks):
             source, task = self.catalog.task(name)
             on.setdefault((source.meta().name, task.split), []).append(name)
-        runs: dict[tuple[str, str], dict[tuple[str, str], Readouts]] = {}
-        for found in readouts:
-            s = found.stamp
-            runs.setdefault((s.detector, s.variant), {})[(s.source, s.split)] = found
-        counts: dict[tuple[str, str], int] = {}  # the rows of each split, loaded once
-        rows: dict[str, pl.DataFrame] = {}  # those of each task, without their text
+        latest = {
+            (r.stamp.detector, r.stamp.variant, r.stamp.source, r.stamp.split): r for r in readouts
+        }
+        versions: dict[str, set[str]] = {}  # of each variant's readouts
         parts = []
-        for (detector, variant), splits in runs.items():
-            label = f"{detector} {variant}"
-            if current is not None and (detector, variant) not in current:
-                log.warning(f"{label}: no such detector variant in the code; skipped")
+        for found in latest.values():
+            stamp, key = found.stamp, (found.stamp.source, found.stamp.split)
+            label = f"{stamp.detector} {stamp.variant}"
+            if current is not None and (stamp.detector, stamp.variant) not in current:
+                if label not in versions:
+                    log.warning(f"{label}: no such detector variant in the code; skipped")
+                versions[label] = set()
                 continue
-            versions = {json.dumps(r.stamp.version) for r in splits.values()}
-            if len(versions) > 1:
-                log.warning(f"{label}: splits scored by {len(versions)} versions, rerun them")
-            for name in names:
-                source, task = self.catalog.task(name)
-                key = (source.meta().name, task.split)
-                if key not in splits:
-                    continue
-                if key not in counts:
-                    split = source.load(task.split)
-                    counts[key] = len(split)
-                    rows |= {other: self.catalog.task(other)[1].rows(split) for other in on[key]}
-                stamp, snapshot = splits[key].stamp, source.meta().snapshot
-                revision = snapshot.revision if snapshot else None
-                fresh = stamp.model_copy(update={"revision": revision, "rows": counts[key]})
-                reason = stamp.stale(fresh)
-                if reason is not None:
-                    if name == on[key][0]:  # once per split, not per task on it
-                        log.warning(f"{label} {'/'.join(key)}: {reason}; skipped, rerun it")
-                    continue
-                meta = DetectorMeta.model_validate(stamp.meta)
-                results = task.evaluate(rows[name], splits[key].frame, meta)
-                labels = {"task": name, "detector": detector, "variant": variant}
-                old = current is not None and stamp.version != current[detector, variant]
+            versions.setdefault(label, set()).add(json.dumps(stamp.version))
+            if key not in on:
+                continue
+            rows = {name: self.rows(name) for name in on[key]}  # loads the split
+            snapshot = self.catalog.source(stamp.source).meta().snapshot
+            revision = snapshot.revision if snapshot else None
+            fresh = stamp.model_copy(update={"revision": revision, "rows": self.loaded[key]})
+            reason = stamp.stale(fresh)
+            if reason is not None:
+                log.warning(f"{label} {'/'.join(key)}: {reason}; skipped, rerun it")
+                continue
+            meta = DetectorMeta.model_validate(stamp.meta)
+            old = current is not None and stamp.version != current[stamp.detector, stamp.variant]
+            for name, kept in rows.items():
+                results = self.catalog.task(name)[1].evaluate(kept, found.frame, meta)
+                labels = {"task": name, "detector": stamp.detector, "variant": stamp.variant}
                 parts.append(
                     results.select(
                         *[pl.lit(v).alias(k) for k, v in labels.items()],
@@ -86,111 +94,113 @@ class Report:
                         *RESULTS,
                     )
                 )
+        for label, found in versions.items():
+            if len(found) > 1:
+                log.warning(f"{label}: splits scored by {len(found)} versions, rerun them")
         schema = pl.Schema(
             {"task": pl.String, "detector": pl.String, "variant": pl.String, "stale": pl.Boolean}
         )
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
 
-    def markdown(self, results: pl.DataFrame) -> str:
-        """A section per task: its title and its board, the top cells in bold."""
-        sections = []
-        for task, cells in Report.tasks(results):
-            heads, board = self.board(task, cells)
-            lines = [
-                ["detector", "variant", *[key for _, _, key in heads]],
-                ["---", "---", *["---:"] * len(heads)],
-            ]
-            for detector, variant, stale, *row in board.rows():
-                texts = [Report.cell(c) for c in row]
-                marked = [f"**{t}**" if top else t for t, top in texts]
-                lines.append([detector, Report.variant(variant, stale), *marked])
-            table = "\n".join(f"| {' | '.join(line)} |" for line in lines)
-            note = f"\n\n{FOOTNOTE}" if board["stale"].any() else ""
-            sections.append(f"## {task}\n\n{self.title(task, cells)}\n\n{table}{note}")
-        return "\n\n".join(sections)
+    def tables(self, cells: pl.DataFrame) -> dict[str, pl.DataFrame]:
+        """One variant's results as titled tables, a row per eval set in the catalog's order: a
+        table per lead metric, tpr@fpr first, then the flag rates of the sets without humans and
+        of every set's humans. A table without values is left out."""
+        found = cells.select("task", "metric", "scope", "value").iter_rows()
+        value = {(task, metric, scope): cell for task, metric, scope, cell in found}
+        names = [name for name in self.catalog.tasks if name in set(cells["task"])]
+        stale = set(cells.filter("stale")["task"])
+        label = {name: f"{name}{STALE}" if name in stale else name for name in names}
+        counts = {name: dict(self.rows(name)["cls"].value_counts().iter_rows()) for name in names}
+        humans = {name: counts[name].get("human", 0) for name in names}
+        total = {name: sum(counts[name].values()) for name in names}
+        leads = {name: self.catalog.task(name)[1].lead for name in names}
+        tables = {}
+        ranked = {lead.name(): lead for lead in leads.values() if lead.name() != FLAGGED}
+        for lead in sorted(ranked.values(), key=lambda m: m.fpr if isinstance(m, TprAtFpr) else 1):
+            on = [name for name in names if leads[name].name() == lead.name()]
+            found = Report.columns(on, lead.name(), value)
+            if not found:
+                continue
+            if isinstance(lead, TprAtFpr):
+                cut = f"{lead.fpr * 100:g}%"
+                title = f"{lead.name()}: the AI above the cut that flags {cut} of the humans"
+                count = {"human": [humans[name] for name in on]}
+                found |= Report.columns(on, AUROC, value)
+            else:
+                title, count = lead.name(), {"rows": [total[name] for name in on]}
+            tables[title] = pl.DataFrame({SET: [label[name] for name in on], **count, **found})
+        on = [name for name in names if not humans[name]]
+        found = Report.columns(on, FLAGGED, value)
+        if found:
+            title = f"{FLAGGED}, sets without humans: the AI its own verdict flags"
+            sets = {SET: [label[name] for name in on], "rows": [total[name] for name in on]}
+            tables[title] = pl.DataFrame({**sets, **found})
+        on = [name for name in names if (name, FLAGGED, "human") in value]
+        if on:
+            tables[f"{FLAGGED}, humans: the humans its own verdict flags"] = pl.DataFrame(
+                {
+                    SET: [label[name] for name in on],
+                    "human": [humans[name] for name in on],
+                    FLAGGED: [value[name, FLAGGED, "human"] for name in on],
+                }
+            )
+        return tables
+
+    @staticmethod
+    def columns(
+        names: list[str], metric: str, value: dict[tuple[str, str, str], float]
+    ) -> dict[str, list[float | None]]:
+        """A metric's values on tasks, a column per scope that has any: named by the scope, or by
+        the metric when it is `all`."""
+        found = {}
+        for scope in SCOPE.categories:
+            cells = [value.get((name, metric, scope)) for name in names]
+            if any(cell is not None for cell in cells):
+                found[metric if scope == "all" else scope] = cells
+        return found
 
     def show(self, results: pl.DataFrame, console: Console) -> None:
-        """A terminal table per task, its board with the metric named over its first scope
-        and the top cells in bold."""
-        for task, cells in Report.tasks(results):
-            heads, board = self.board(task, cells)
-            table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
-            table.add_column("detector", no_wrap=True)
-            table.add_column("variant", no_wrap=True)
-            previous = None
-            for metric, scope, _ in heads:
-                label = Text(f"{'' if metric == previous else metric}\n{scope.replace(ALL, '')}")
-                table.add_column(label, justify="right", no_wrap=True)
-                previous = metric
-            for detector, variant, stale, *row in board.rows():
-                texts = [Report.cell(c) for c in row]
-                styled = [Text(t, style="bold" if top else "") for t, top in texts]
-                table.add_row(detector, Report.variant(variant, stale), *styled)
-            console.print(Text(self.title(task, cells), style="bold"))
-            console.print(table)
-            if board["stale"].any():
+        """A heading per detector variant, then its tables for a terminal."""
+        for heading, cells in Report.variants(results):
+            console.print(Text(heading, style="bold"), end="\n\n")
+            for title, frame in self.tables(cells).items():
+                table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
+                table.add_column(SET, no_wrap=True)
+                for column in frame.columns[1:]:
+                    table.add_column(column, justify="right", no_wrap=True)
+                for row in frame.rows():
+                    table.add_row(*[Report.text(cell) for cell in row])
+                console.print(Text(title))
+                console.print(table)
+            if cells["stale"].any():
                 console.print(FOOTNOTE)
 
-    def title(self, task: str, cells: pl.DataFrame) -> str:
-        """The task, its split and its rows per class."""
-        source, found = self.catalog.task(task)
-        classes = cells.filter(pl.col("scope") != ALL).group_by("scope").agg(pl.col("n").max())
-        counts = [f"{n:,} {scope}" for scope, n in classes.sort("scope").iter_rows()]
-        rows = ", ".join(counts) or f"{cells['n'].max():,} rows"
-        return f"{task} ({source.meta().name}/{found.split}, {rows})"
+    def markdown(self, results: pl.DataFrame) -> str:
+        """A section per detector variant, a subsection per table."""
+        sections = []
+        for heading, cells in Report.variants(results):
+            sections.append(f"## {heading}")
+            for title, frame in self.tables(cells).items():
+                lines = [frame.columns, ["---", *["---:"] * (frame.width - 1)]]
+                lines += [[Report.text(cell) for cell in row] for row in frame.rows()]
+                table = "\n".join(f"| {' | '.join(line)} |" for line in lines)
+                sections.append(f"### {title}\n\n{table}")
+            if cells["stale"].any():
+                sections.append(FOOTNOTE)
+        return "\n\n".join(sections)
 
     @staticmethod
-    def tasks(results: pl.DataFrame) -> list[tuple[str, pl.DataFrame]]:
-        by_task = results.partition_by("task", as_dict=True, maintain_order=True)
-        return [(task, cells) for (task,), cells in by_task.items()]
-
-    def board(
-        self, task: str, cells: pl.DataFrame
-    ) -> tuple[list[tuple[str, str, str]], pl.DataFrame]:
-        """A task's results as `detector`, `variant` and a `{value, top}` per metric and scope,
-        sorted by the lead; the (metric, scope, key) of those columns, in the task's order.
-        `top`: among the best `TOP` of its column, never in the lead's."""
-        found = self.catalog.task(task)[1]
-        metrics = {metric.name(): metric for metric in found.reported()}
-        lead = found.lead.name()
-        scopes = SCOPE.categories.to_list()
-        pairs = sorted(
-            cells.select("metric", "scope").unique().iter_rows(),
-            key=lambda pair: (list(metrics).index(pair[0]), scopes.index(pair[1])),
-        )
-        heads = [(m, s, m if s == ALL else f"{m}: {s}") for m, s in pairs]
-        signs = pl.DataFrame(
-            [(m, s, k, 1 if metrics[m].higher(s) else -1) for m, s, k in heads],
-            schema={"metric": pl.String, "scope": SCOPE, "key": pl.String, "sign": pl.Int8},
-            orient="row",
-        )
-        best = (pl.col("value").round(3) * pl.col("sign")).rank("max", descending=True)
-        board = (
-            cells.join(signs, on=["metric", "scope"])
-            .with_columns(
-                cell=pl.struct("value", top=(best.over("key") <= TOP) & (pl.col("metric") != lead))
-            )
-            .pivot(
-                on="key", index=["detector", "variant", "stale"], values="cell", maintain_order=True
-            )
-            .select("detector", "variant", "stale", *[key for _, _, key in heads])
-        )
-        for metric, scope, key in heads:
-            if metric == lead:  # the lead has one scope
-                board = board.sort(
-                    pl.col(key).struct.field("value"),
-                    descending=metrics[lead].higher(scope),
-                    nulls_last=True,
-                )
-        return heads, board
+    def variants(results: pl.DataFrame) -> list[tuple[str, pl.DataFrame]]:
+        """The results of each detector variant, under its name."""
+        by = results.partition_by("detector", "variant", as_dict=True, maintain_order=True)
+        return [(f"{detector} {variant}", cells) for (detector, variant), cells in by.items()]
 
     @staticmethod
-    def variant(variant: str, stale: bool) -> str:
-        return f"{variant}{STALE}" if stale else variant
-
-    @staticmethod
-    def cell(cell: dict | None) -> tuple[str, bool]:
-        """A board cell's text, and whether it is in its column's top."""
+    def text(cell: str | int | float | None) -> str:
+        """A table cell: a count with thousands, a value to three places, a dash for none."""
         if cell is None:
-            return MISSING, False
-        return f"{cell['value']:.3f}", cell["top"]
+            return MISSING
+        if isinstance(cell, float):
+            return f"{cell:.3f}"
+        return f"{cell:,}" if isinstance(cell, int) else cell

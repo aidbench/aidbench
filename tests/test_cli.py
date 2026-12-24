@@ -18,6 +18,7 @@ from aidbench.errors import AidbError
 from aidbench.results import RESULTS_REPO, Readouts
 
 SOURCES = ["--sources", "fakes.toy"]
+ORACLE = "fakes.oracle"  # its folder in the results
 RUN = ["run", "--detector", "fakes.oracle", "-t", "toy", "-t", "toy-edits", "-t", "toy-ai"]
 ONE = ["run", "--detector", "fakes.oracle", "--variant", "right", "-t", "toy-extra", *SOURCES]
 
@@ -44,8 +45,46 @@ def test_run_one_variant(tmp_path: Path) -> None:
     assert [found.stamp.variant for found in Readouts.scan(tmp_path)] == ["right"]
 
 
+def section(markdown: str, title: str) -> str:
+    """The table of a markdown report under the heading that starts with `title`."""
+    return markdown.split(f"### {title}")[1].split("#")[0]
+
+
+def test_report_tables(results: Path) -> None:
+    """A set is under its lead, and under the flag rates its rows have; the oracle is right."""
+    args = ["report", str(results / ORACLE / "right"), *SOURCES, "--format", "markdown"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "## fakes.oracle right" in result.output
+    # four humans; every edited and generated row above them; auroc 1
+    assert "| toy | 4 | 1.000 | 1.000 | 1.000 |" in section(result.output, "tpr@1%fpr")
+    assert "| toy-ai | 1 | 0.000 |" in section(result.output, "bypass")
+    assert "| toy-ai | 1 | 1.000 |" in section(result.output, "flagged, sets without humans")
+    assert "| toy | 4 | 0.000 |" in section(result.output, "flagged, humans")
+    assert "toy-ai" not in section(result.output, "flagged, humans")
+
+
+def test_report_without_a_verdict(results: Path) -> None:
+    """A variant that ranks and never says human or AI has no flag rates to show."""
+    args = ["report", str(results / ORACLE / "noverdict"), *SOURCES, "--format", "markdown"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "tpr@1%fpr" in result.output and "flagged" not in result.output
+
+
+def test_report_of_several_detectors(results: Path, tmp_path: Path) -> None:
+    for found in Readouts.scan(results / ORACLE / "right"):
+        found.save(tmp_path)
+        other = found.stamp.model_copy(update={"detector": "other"})
+        Readouts(stamp=other, frame=found.frame).save(tmp_path)
+    result = CliRunner().invoke(app, ["report", str(tmp_path), *SOURCES])
+    assert result.exit_code == 1
+    assert isinstance(result.exception, AidbError)
+
+
 def test_report_out(results: Path, tmp_path: Path) -> None:
-    result = CliRunner().invoke(app, ["report", str(results), *SOURCES, "--out", str(tmp_path)])
+    args = ["report", str(results / ORACLE), *SOURCES, "--out", str(tmp_path)]
+    result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
     rows = json.loads((tmp_path / "report.json").read_text())
     values = {(r["variant"], r["task"], r["scope"], r["metric"]): r["value"] for r in rows}
@@ -57,10 +96,10 @@ def test_report_out(results: Path, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("format", ["ascii", "markdown"])
 def test_report_formats(results: Path, format: str) -> None:
-    args = ["report", str(results), *SOURCES, "--format", format]
+    args = ["report", str(results / ORACLE), *SOURCES, "--format", format]
     result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
-    for name in ["toy", "toy-edits", "toy-ai", "right", "noverdict", "auroc", "bypass"]:
+    for name in ["toy", "toy-edits", "toy-ai", "right", "noverdict", "tpr@1%fpr", "bypass"]:
         assert name in result.output
 
 
@@ -99,14 +138,9 @@ def test_mistakes(args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert not list(tmp_path.rglob("*.parquet"))
 
 
-def test_report_revision_of_a_folder(results: Path) -> None:
-    result = CliRunner().invoke(app, ["report", str(results), *SOURCES, "--revision", "abc"])
-    assert result.exit_code == 1
-
-
 def test_report_without_the_tasks(results: Path) -> None:
     """The toy tasks are unknown without `--sources`: nothing to show."""
-    result = CliRunner().invoke(app, ["report", str(results)])
+    result = CliRunner().invoke(app, ["report", str(results / ORACLE)])
     assert result.exit_code == 1
 
 

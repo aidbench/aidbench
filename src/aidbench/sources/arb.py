@@ -81,7 +81,7 @@ class Arb(Source):
             Task(
                 name="arb",
                 split="test",
-                lead=Auroc(),
-                metrics=[TprAtFpr(fpr=0.01), Flagged(), MacroF1()],
+                lead=TprAtFpr(fpr=0.01),
+                metrics=[Auroc(), Flagged(), MacroF1()],
             )
         ]

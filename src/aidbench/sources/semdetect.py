@@ -83,9 +83,9 @@ class SemDetect(Source):
             Task(
                 name="semdetect",
                 split="test",
-                lead=Auroc(),
+                lead=TprAtFpr(fpr=0.01),
                 metrics=[
-                    TprAtFpr(fpr=0.01),
+                    Auroc(),
                     TprAtFpr(fpr=0.001),  # the paper's; on 610 humans, no false positive
                     Flagged(),
                     MacroF1(),

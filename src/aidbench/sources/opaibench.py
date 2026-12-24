@@ -94,9 +94,9 @@ class OpAiBench(Source):
             Task(
                 name="opaibench",
                 split="test",
-                lead=Auroc(),
+                lead=TprAtFpr(fpr=0.01),
                 metrics=[
-                    TprAtFpr(fpr=0.01),
+                    Auroc(),
                     Flagged(),
                     MacroF1(),
                     Spearman(readout="amount", target="ai_char_ratio"),

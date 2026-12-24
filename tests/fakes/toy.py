@@ -43,10 +43,10 @@ class Toy(Source):
         )
 
     def tasks(self) -> list[Task]:
-        rates = [TprAtFpr(fpr=0.01), Flagged(), MacroF1()]
+        rates = [Auroc(), Flagged(), MacroF1()]
         return [
-            Task(name="toy", split="test", lead=Auroc(), metrics=rates),
-            Task(name="toy-extra", split="extra", lead=Auroc(), metrics=rates),
+            Task(name="toy", split="test", lead=TprAtFpr(fpr=0.01), metrics=rates),
+            Task(name="toy-extra", split="extra", lead=TprAtFpr(fpr=0.05), metrics=rates),
             Task(
                 name="toy-edits",
                 split="test",
@@ -56,8 +56,8 @@ class Toy(Source):
             Task(
                 name="toy-ai",
                 split="test",
-                lead=Flagged(),
-                metrics=[Bypass()],
+                lead=Bypass(),
+                metrics=[Flagged()],
                 where=pl.col("cls") == "generated",
             ),
         ]

@@ -97,11 +97,6 @@ def test_readout_column_of_the_rows(rows: pl.DataFrame, readouts: pl.DataFrame) 
         task(lead=Auroc()).evaluate(rows, readouts.with_columns(domain=pl.lit("x")), COMMON)
 
 
-def test_lead_in_two_scopes(rows: pl.DataFrame, readouts: pl.DataFrame) -> None:
-    with pytest.raises(ValueError):
-        task(lead=Flagged()).evaluate(rows, readouts, COMMON)
-
-
 def test_meta_of_a_stamp(rows: pl.DataFrame, readouts: pl.DataFrame) -> None:
     """A meta read back from a stamp decides what applies, as the detector's own does."""
     stored = DetectorMeta.model_validate(BINARY.model_dump(mode="json"))
