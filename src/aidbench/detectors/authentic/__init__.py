@@ -51,7 +51,7 @@ class Authentic(Detector[Batch]):
     def meta(self) -> AuthenticMeta:
         return AuthenticMeta(
             variant="2b",
-            version=1,
+            version=2,
             repo="mattneligeorge/authentic-v1",
             revision="062f2552a5470eadcc39f8ba31fb0e5db0ddbae4",
             base="Qwen/Qwen3.5-2B-Base",
