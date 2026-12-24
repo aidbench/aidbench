@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -19,6 +20,9 @@ from rich.table import Column, Table
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector
 from aidbench.errors import AidbError
+from aidbench.format.formatter import Formatter
+from aidbench.format.markdown import Markdown
+from aidbench.format.terminal import Terminal
 from aidbench.leaderboard import Leaderboard
 from aidbench.report import Report
 from aidbench.results import RESULTS_REPO, Readouts
@@ -95,6 +99,15 @@ def evaluated(reporter: Report, readouts: list[Readouts]) -> pl.DataFrame:
     if results.is_empty():
         raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
     return results
+
+
+def formatter(format: str) -> Formatter:
+    """The formatter of a `--format`, on the standard output."""
+    match format:
+        case "markdown":
+            return Markdown(sys.stdout)
+        case _:
+            return Terminal(Console(highlight=False))
 
 
 def listing(*headers: str) -> Table:
@@ -211,7 +224,7 @@ def run(
         return
     console.print()
     reporter = Report(catalog)
-    reporter.show(reporter.results(readouts, task, detectors), console)
+    Terminal(console).write(reporter.tables(reporter.results(readouts, task, detectors)))
     name = detectors[0].name()
     console.print(f"all results: aidb report {results / name}", soft_wrap=True)
     if name in Detector.bundled():
@@ -246,10 +259,7 @@ def report(
         hint = "a report is of one, results/<detector>; aidb leaderboard ranks them"
         raise AidbError(f"{folder} has {found}; {hint}")
     results = evaluated(reporter, readouts)
-    if format == "markdown":
-        typer.echo(reporter.markdown(results))
-    else:
-        reporter.show(results, Console(highlight=False))
+    formatter(format).write(reporter.tables(results))
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "report.json").write_text(json.dumps(results.to_dicts(), indent=1) + "\n")
@@ -285,12 +295,9 @@ def leaderboard(
     if not readouts:
         raise AidbError(f"{folder} has no readouts")
     board = Leaderboard(evaluated(Report(catalog_of(sources)), readouts))
-    if format == "markdown":
-        typer.echo(board.markdown())
-    else:
-        board.show(Console(highlight=False))
+    formatter(format).write([board.table()])
     if origin is not None:
-        typer.echo(f"\n{origin}")
+        typer.echo(origin)
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "leaderboard.json").write_text(json.dumps(board.frame.to_dicts(), indent=1) + "\n")

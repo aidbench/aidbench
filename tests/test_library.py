@@ -1,5 +1,6 @@
 """The library end to end, as a project with its own detector, data and tasks wires it."""
 
+import io
 from pathlib import Path
 
 import polars as pl
@@ -15,6 +16,7 @@ from aidbench import (
     DetectorMeta,
     Leaderboard,
     Local,
+    Markdown,
     Metric,
     Report,
     Runner,
@@ -132,7 +134,9 @@ def test_next_to_other_detectors(catalog: Catalog) -> None:
     board = results.filter(task="toy-plain", metric="auroc")
     assert set(board["variant"]) == {"run-1", "right", "human", "ai", "noverdict"}
     assert results.filter(detector="fakes.oracle", metric="length").is_empty()
-    assert "run-1" in report.markdown(results)
+    out = io.StringIO()
+    Markdown(out).write(report.tables(results))
+    assert "run-1" in out.getvalue()
 
 
 def test_leaderboard_of_results_saved_apart(catalog: Catalog, tmp_path: Path) -> None:
@@ -162,4 +166,6 @@ def test_leaderboard_of_results_saved_apart(catalog: Catalog, tmp_path: Path) ->
         "human": 0.0,
         "ai": 0.0,
     }
-    assert "run-1" in shared.markdown()
+    with (tmp_path / "leaderboard.md").open("w") as out:
+        Markdown(out).write([shared.table()])
+    assert "run-1" in (tmp_path / "leaderboard.md").read_text()

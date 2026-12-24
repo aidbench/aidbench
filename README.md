@@ -60,15 +60,13 @@ results/slopscore/base/wasitai/test: not scored yet, scoring
 slopscore base: loading on cuda
 scoring wasitai/test with slopscore base: 100%|██████████| 1561/1561 [00:03<00:00, 478text/s]
 
-slopscore base
-
-tpr@1%fpr: the AI above the cut that flags 1% of the humans
+slopscore base, tpr@1%fpr: the AI above the cut that flags 1% of the humans
 
  eval set  human  tpr@1%fpr  edited  generated  auroc
  ────────────────────────────────────────────────────
  wasitai     389      0.082   0.000      0.082  0.669
 
-flagged, humans: the humans its own verdict flags
+slopscore base, flagged, humans: the humans its own verdict flags
 
  eval set  human  flagged
  ────────────────────────
@@ -105,6 +103,7 @@ $ aidb leaderboard results
  mesmer 9b        0.811  0.016      0.852      0.734      0.897  0.968    0.024    0.914      0.489
  vibeflow 4b      0.808  0.003      0.867      0.698      0.902  0.968    0.016    0.851      0.361
  ...
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
  sets                17                16         11         22     22       28       25          2
 ```
 
@@ -257,12 +256,12 @@ results = Report(catalog).results(readouts)
 - Progress goes to the `aidbench` logger at INFO; the CLI prints it, a library user configures
   logging.
 
-`Report(catalog).show(results, Console())` prints the tables of `aidb report`, and
-`.markdown(results)` returns them. Your checkpoints next to the published detectors, on the
-tasks you choose:
+`Report(catalog).tables(results)` are the tables of `aidb report`, and a formatter writes them:
+`Terminal(Console())` prints to a terminal, `Markdown(file)` writes to an open text file. Your
+checkpoints next to the published detectors, on the tasks you choose:
 
 ```python
-from aidbench import Leaderboard, Readouts
+from aidbench import Leaderboard, Readouts, Terminal
 from rich.console import Console
 
 tasks = ["wasitai", "wasitai-short"]
@@ -273,7 +272,7 @@ published.write_parquet("published.parquet")  # it changes with `sha` and `tasks
 
 mine = report.results(readouts, tasks)
 board = Leaderboard(pl.concat([published, mine]))
-board.show(Console())  # or board.markdown()
+Terminal(Console()).write([board.table()])  # or Markdown(file)
 board.frame.filter(detector="runs")  # polars, a row per variant: assert on it, log it, plot it
 ```
 
@@ -288,6 +287,8 @@ board.frame.filter(detector="runs")  # polars, a row per variant: assert on it, 
   rows a class needs for its own column.
 - `board.sets` has the number of sets of each column. Any other view (one set across detectors,
   another mean) is a polars expression on the results frame.
+- A format of your own is an `aidbench.Formatter` subclass: its `write(tables)` gets each
+  `Table`, a polars `frame` with a `title`, a `footer` row and a `note`.
 
 On several GPUs the same script runs under `accelerate launch --num_processes N`: every process
 scores its share and gets all the readouts, and only the main one writes them.

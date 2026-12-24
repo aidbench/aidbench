@@ -4,10 +4,6 @@ import json
 import logging
 
 import polars as pl
-from rich import box
-from rich.console import Console
-from rich.table import Table
-from rich.text import Text
 
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector, DetectorMeta
@@ -15,10 +11,9 @@ from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.results import Readouts
+from aidbench.table import Table
 from aidbench.task import RESULTS, SCOPE
 
-MISSING = "—"
-SET = "eval set"  # the first column of every table
 STALE = "†"  # marks an eval set scored by another version than the code's
 FOOTNOTE = f"{STALE} scored by another version of the detector than the code's; rerun it"
 AUROC, FLAGGED = Auroc().name(), Flagged().name()
@@ -102,49 +97,61 @@ class Report:
         )
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
 
-    def tables(self, cells: pl.DataFrame) -> dict[str, pl.DataFrame]:
-        """One variant's results as titled tables, a row per eval set in the catalog's order: a
+    def tables(self, results: pl.DataFrame) -> list[Table]:
+        """Each variant's results as titled tables, a row per eval set in the catalog's order: a
         table per lead metric, tpr@fpr first, then the flag rates of the sets without humans and
         of every set's humans. A table without values is left out."""
-        found = cells.select("task", "metric", "scope", "value").iter_rows()
-        value = {(task, metric, scope): cell for task, metric, scope, cell in found}
-        names = [name for name in self.catalog.tasks if name in set(cells["task"])]
-        stale = set(cells.filter("stale")["task"])
-        label = {name: f"{name}{STALE}" if name in stale else name for name in names}
-        counts = {name: dict(self.rows(name)["cls"].value_counts().iter_rows()) for name in names}
-        humans = {name: counts[name].get("human", 0) for name in names}
-        total = {name: sum(counts[name].values()) for name in names}
-        leads = {name: self.catalog.task(name)[1].lead for name in names}
-        tables = {}
-        ranked = {lead.name(): lead for lead in leads.values() if lead.name() != FLAGGED}
-        for lead in sorted(ranked.values(), key=lambda m: m.fpr if isinstance(m, TprAtFpr) else 1):
-            on = [name for name in names if leads[name].name() == lead.name()]
-            found = Report.columns(on, lead.name(), value)
-            if not found:
-                continue
-            if isinstance(lead, TprAtFpr):
-                cut = f"{lead.fpr * 100:g}%"
-                title = f"{lead.name()}: the AI above the cut that flags {cut} of the humans"
-                count = {"human": [humans[name] for name in on]}
-                found |= Report.columns(on, AUROC, value)
-            else:
-                title, count = lead.name(), {"rows": [total[name] for name in on]}
-            tables[title] = pl.DataFrame({SET: [label[name] for name in on], **count, **found})
-        on = [name for name in names if not humans[name]]
-        found = Report.columns(on, FLAGGED, value)
-        if found:
-            title = f"{FLAGGED}, sets without humans: the AI its own verdict flags"
-            sets = {SET: [label[name] for name in on], "rows": [total[name] for name in on]}
-            tables[title] = pl.DataFrame({**sets, **found})
-        on = [name for name in names if (name, FLAGGED, "human") in value]
-        if on:
-            tables[f"{FLAGGED}, humans: the humans its own verdict flags"] = pl.DataFrame(
-                {
-                    SET: [label[name] for name in on],
-                    "human": [humans[name] for name in on],
-                    FLAGGED: [value[name, FLAGGED, "human"] for name in on],
-                }
-            )
+        tables = []
+        by = results.partition_by("detector", "variant", as_dict=True, maintain_order=True)
+        for (detector, variant), cells in by.items():
+            found = cells.select("task", "metric", "scope", "value").iter_rows()
+            value = {(task, metric, scope): cell for task, metric, scope, cell in found}
+            names = [name for name in self.catalog.tasks if name in set(cells["task"])]
+            stale = set(cells.filter("stale")["task"])
+            counts = {
+                name: dict(self.rows(name)["cls"].value_counts().iter_rows()) for name in names
+            }
+            humans = {name: counts[name].get("human", 0) for name in names}
+            total = {name: sum(counts[name].values()) for name in names}
+            leads = {name: self.catalog.task(name)[1].lead for name in names}
+            shown: list[tuple[str, list[str], dict[str, list]]] = []  # title, sets, columns
+            ranked = {lead.name(): lead for lead in leads.values() if lead.name() != FLAGGED}
+            for lead in sorted(
+                ranked.values(), key=lambda m: m.fpr if isinstance(m, TprAtFpr) else 1
+            ):
+                on = [name for name in names if leads[name].name() == lead.name()]
+                found = Report.columns(on, lead.name(), value)
+                if not found:
+                    continue
+                if isinstance(lead, TprAtFpr):
+                    cut = f"{lead.fpr * 100:g}%"
+                    title = f"{lead.name()}: the AI above the cut that flags {cut} of the humans"
+                    count = {"human": [humans[name] for name in on]}
+                    found |= Report.columns(on, AUROC, value)
+                else:
+                    title, count = lead.name(), {"rows": [total[name] for name in on]}
+                shown.append((title, on, {**count, **found}))
+            on = [name for name in names if not humans[name]]
+            found = Report.columns(on, FLAGGED, value)
+            if found:
+                title = f"{FLAGGED}, sets without humans: the AI its own verdict flags"
+                shown.append((title, on, {"rows": [total[name] for name in on], **found}))
+            on = [name for name in names if (name, FLAGGED, "human") in value]
+            if on:
+                title = f"{FLAGGED}, humans: the humans its own verdict flags"
+                flagged = [value[name, FLAGGED, "human"] for name in on]
+                shown.append(
+                    (title, on, {"human": [humans[name] for name in on], FLAGGED: flagged})
+                )
+            for title, on, columns in shown:
+                labels = [f"{name}{STALE}" if name in stale else name for name in on]
+                tables.append(
+                    Table(
+                        pl.DataFrame({"eval set": labels, **columns}),
+                        f"{detector} {variant}, {title}",
+                        note=FOOTNOTE if stale.intersection(on) else "",
+                    )
+                )
         return tables
 
     @staticmethod
@@ -159,57 +166,3 @@ class Report:
             if any(cell is not None for cell in cells):
                 found[metric if scope == "all" else scope] = cells
         return found
-
-    def show(self, results: pl.DataFrame, console: Console) -> None:
-        """A heading per detector variant, then its tables for a terminal."""
-        for heading, cells in Report.variants(results):
-            console.print(Text(heading, style="bold"), end="\n\n")
-            for title, frame in self.tables(cells).items():
-                console.print(Text(title))
-                console.print(Report.ascii(frame))
-            if cells["stale"].any():
-                console.print(FOOTNOTE)
-
-    def markdown(self, results: pl.DataFrame) -> str:
-        """A section per detector variant, a subsection per table."""
-        sections = []
-        for heading, cells in Report.variants(results):
-            sections.append(f"## {heading}")
-            for title, frame in self.tables(cells).items():
-                sections.append(f"### {title}\n\n{Report.pipes(frame)}")
-            if cells["stale"].any():
-                sections.append(FOOTNOTE)
-        return "\n\n".join(sections)
-
-    @staticmethod
-    def variants(results: pl.DataFrame) -> list[tuple[str, pl.DataFrame]]:
-        """The results of each detector variant, under its name."""
-        by = results.partition_by("detector", "variant", as_dict=True, maintain_order=True)
-        return [(f"{detector} {variant}", cells) for (detector, variant), cells in by.items()]
-
-    @staticmethod
-    def ascii(frame: pl.DataFrame) -> Table:
-        """A frame as a terminal table: its first column names the rows, the others are numbers."""
-        table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
-        table.add_column(frame.columns[0], no_wrap=True)
-        for column in frame.columns[1:]:
-            table.add_column(column, justify="right", no_wrap=True)
-        for row in frame.rows():
-            table.add_row(*[Report.text(cell) for cell in row])
-        return table
-
-    @staticmethod
-    def pipes(frame: pl.DataFrame) -> str:
-        """A frame as a markdown table."""
-        lines = [frame.columns, ["---", *["---:"] * (frame.width - 1)]]
-        lines += [[Report.text(cell) for cell in row] for row in frame.rows()]
-        return "\n".join(f"| {' | '.join(line)} |" for line in lines)
-
-    @staticmethod
-    def text(cell: str | int | float | None) -> str:
-        """A table cell: a count with thousands, a value to three places, a dash for none."""
-        if cell is None:
-            return MISSING
-        if isinstance(cell, float):
-            return f"{cell:.3f}"
-        return f"{cell:,}" if isinstance(cell, int) else cell
