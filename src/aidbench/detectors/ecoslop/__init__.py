@@ -1,0 +1,78 @@
+"""EcoSlop-9B (EcoGPT, formerly DualDet-v3-9B) as `score_texts` of its `detector.py`, in bf16."""
+
+import polars as pl
+import torch
+from transformers import AutoTokenizer, PreTrainedTokenizerBase
+
+from aidbench.detector import Detector, DetectorMeta
+from aidbench.detectors.ecoslop.model import EcoslopModel
+
+
+class EcoslopMeta(DetectorMeta, frozen=True):
+    repo: str
+    revision: str
+    base: str  # the backbone under its LoRA, not in its repo
+    base_revision: str
+    max_length: int  # tokens with EOS; longer texts are truncated
+
+
+class Ecoslop(Detector[tuple[torch.Tensor, torch.Tensor]]):
+    def meta(self) -> EcoslopMeta:
+        return EcoslopMeta(
+            variant="9b",
+            version=1,
+            repo="ecogpt/dualdet-v3-9b",
+            revision="8b159ed51bb06c37aebb0c86d08b913002cbfecf",
+            base="Qwen/Qwen3.5-9B-Base",
+            base_revision="68c46c4b3498877f3ef123c856ecfde50c39f404",
+            reference="https://huggingface.co/ecogpt/dualdet-v3-9b",
+            license="EcoGPT-Attribution-1.0",
+            batch_size=16,  # its `MAX_BATCH_TEXTS`
+            mixed=True,
+            max_length=1536,
+        )
+
+    def load(self, device: torch.device) -> None:
+        meta = self.meta()
+        cfg = EcoslopModel.config(meta.repo, meta.revision, "meta.json")
+        if (cfg["base_model"], cfg["max_len"]) != (meta.base, meta.max_length):
+            raise ValueError(f"{meta.repo}: on {cfg['base_model']}, {cfg['max_len']} tokens")
+        self.eos = cfg["eos_token_id"]
+        # Platt scaling of the gz5 and pg41 logits: P(human) is sigmoid(a * logit + b)
+        platt = [cfg["platt_gz5"], cfg["platt_pg41"]]
+        self.a = torch.tensor([p["a"] for p in platt], dtype=torch.float64, device=device)
+        self.b = torch.tensor([p["b"] for p in platt], dtype=torch.float64, device=device)
+        self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
+            meta.base, revision=meta.base_revision
+        )
+        self.model = EcoslopModel.load(
+            meta.repo, meta.revision, meta.base, meta.base_revision, device
+        )
+
+    def prepare(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor]:
+        """The ids, padded with EOS to a multiple of 16 tokens as it pads, and their lengths."""
+        meta = self.meta()
+        enc = self.tokenizer(
+            [t.strip() or "empty" for t in texts], add_special_tokens=False, verbose=False
+        )
+        ids = [[*row[: meta.max_length - 1], self.eos] for row in enc["input_ids"]]
+        lengths = torch.tensor([len(row) for row in ids])
+        batch = torch.full((len(ids), 16 * -(-int(lengths.max()) // 16)), self.eos)
+        for j, row in enumerate(ids):
+            batch[j, : len(row)] = torch.tensor(row, dtype=torch.long)
+        return batch, lengths
+
+    def predict(self, batch: tuple[torch.Tensor, torch.Tensor]) -> pl.DataFrame:
+        """`score` is its `p_ai`, 1 - the lower of its two P(human); the verdict is its `label`."""
+        with torch.inference_mode():
+            logits = self.model(*batch).double()
+        human = pl.col("human")
+        p_human = torch.sigmoid(self.a * logits + self.b).amin(dim=1).cpu().numpy()
+        return pl.DataFrame({"human": p_human}).select(
+            score=1 - human,
+            verdict=pl.when(human >= 0.70)  # `HUMAN_THRESHOLD` and `AI_THRESHOLD` of its code
+            .then(pl.lit("human"))
+            .when(human <= 0.35)
+            .then(pl.lit("ai"))
+            .otherwise(pl.lit("mixed")),
+        )
