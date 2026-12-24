@@ -85,6 +85,7 @@ class SemDetect(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.01),
                 metrics=[
+                    TprAtFpr(fpr=0.05),
                     Auroc(),
                     TprAtFpr(fpr=0.001),  # the paper's; on 610 humans, no false positive
                     Flagged(),

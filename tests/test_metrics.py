@@ -1,6 +1,8 @@
 import polars as pl
 import pytest
 
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
+
 
 @pytest.mark.parametrize(
     ("variant", "task", "scope", "metric", "expected"),
@@ -9,6 +11,7 @@ import pytest
         ("ai", "toy", "all", "auroc", 0.5),
         ("human", "toy", "all", "auroc", 0.5),
         ("right", "toy-extra", "all", "auroc", 1.0),
+        ("right", "toy", "all", "tpr@1%fpr", 1.0),
         ("right", "toy", "generated", "tpr@1%fpr", 1.0),
         ("right", "toy", "edited", "tpr@1%fpr", 1.0),
         ("right", "toy", "human", "tpr@1%fpr", None),
@@ -48,3 +51,21 @@ def test_value(
     """The oracles' values on the toy tasks; None: the metric has no value there."""
     cells = results.filter(variant=variant, task=task, scope=scope, metric=metric)
     assert cells["value"].to_list() == ([] if expected is None else [pytest.approx(expected)])
+
+
+def error(humans: int) -> float:
+    """The error of tpr@1%fpr over all AI rows: humans spread evenly over 0..1, AI over 0.5..1.5."""
+    scores = [i / humans for i in range(humans)] + [0.5 + i / 1000 for i in range(1000)]
+    rows = pl.DataFrame({"cls": ["human"] * humans + ["generated"] * 1000, "score": scores})
+    [found] = TprAtFpr(fpr=0.01).compute(rows).filter(scope="all")["error"]
+    return found
+
+
+def test_error_shrinks_with_more_humans() -> None:
+    assert error(200) > error(20_000) > 0
+
+
+def test_no_error_far_from_the_cut(results: pl.DataFrame) -> None:
+    """Every AI row of the toy is above every human: the cut can move and the value can't."""
+    cells = results.filter(variant="right", task="toy", metric="tpr@1%fpr")
+    assert cells["error"].to_list() == [0.0, 0.0, 0.0]

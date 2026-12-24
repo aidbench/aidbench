@@ -12,4 +12,5 @@ class Flagged(Metric, frozen=True):
 
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         by = rows.group_by(scope=pl.col("cls").cast(pl.String))
-        return by.agg(n=pl.len(), value=(pl.col("verdict") != "human").mean())
+        judged = pl.col("verdict").count()  # a detector may give no verdict on some rows
+        return by.agg(n=judged, value=(pl.col("verdict") != "human").mean())

@@ -96,6 +96,7 @@ class OpAiBench(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.01),
                 metrics=[
+                    TprAtFpr(fpr=0.05),
                     Auroc(),
                     Flagged(),
                     MacroF1(),

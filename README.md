@@ -64,9 +64,9 @@ slopscore base
 
 tpr@1%fpr: the AI above the cut that flags 1% of the humans
 
- eval set  human  edited  generated  auroc
- ─────────────────────────────────────────
- wasitai     389   0.000      0.082  0.669
+ eval set  human  tpr@1%fpr  edited  generated  auroc
+ ────────────────────────────────────────────────────
+ wasitai     389      0.082   0.000      0.082  0.669
 
 flagged, humans: the humans its own verdict flags
 
@@ -78,9 +78,9 @@ flagged, humans: the humans its own verdict flags
 `aidb report results/slopscore` shows a detector on every eval set it has readouts for: a few
 tables per variant, a row per eval set (a task). `results/slopscore/base` shows one variant.
 
-- `tpr@1%fpr`: the share of AI rows scored above the cut that flags 1% of the set's humans, by
-  class (`cls`: edited, generated). Next to it, the set's humans and `auroc`, the chance an AI
-  row outscores a human row, which most detectors saturate.
+- `tpr@1%fpr`: the share of AI rows scored above the cut that flags 1% of the set's humans, of
+  all of them and by class (`cls`: edited, generated). Next to it, the set's humans and
+  `auroc`, the chance an AI row outscores a human row, which most detectors saturate.
 - `tpr@5%fpr`: the same at 5%, for the sets with too few humans for a 1% cut.
 - `bypass`: on humanized AI text, 1 - the mean AI share the detector gives it.
 - `flagged, sets without humans`: the share of AI rows the detector's own verdict doesn't call
@@ -92,6 +92,32 @@ has a verdict. A dash is a class the set doesn't have. The task's other metrics 
 macro-F1 of a three-way verdict; `spearman_amount`; a set's own) are not shown: `--out DIR`
 writes every number to `DIR/report.json`. `--format markdown` prints the tables for a pull
 request or a README.
+
+`aidb leaderboard` ranks the detectors of the HF dataset `aidbench/results` (`--revision <sha>`
+for a past commit), or of a local results folder, a row per variant:
+
+```
+$ aidb leaderboard results
+                                tpr@1%fpr  tpr@1%fpr                    flagged  flagged    flagged
+ detector     tpr@1%fpr      ±  generated     edited  tpr@5%fpr  auroc    human       ai  humanized
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+ meld v9.1        0.824  0.004      0.875      0.712      0.885  0.970    0.013    0.850      0.195
+ mesmer 9b        0.811  0.016      0.852      0.734      0.897  0.968    0.024    0.914      0.489
+ vibeflow 4b      0.808  0.003      0.867      0.698      0.902  0.968    0.016    0.851      0.361
+ ...
+ sets                17                16         11         22     22       28       25          2
+```
+
+A column is the mean over the eval sets that report its metric, each set weighing the same; the
+last row counts them. A variant without readouts of one of those sets has a dash in the column.
+
+- `tpr@1%fpr`, the sort: of all AI rows, on the sets with humans enough for a 1% cut. `±` is
+  its standard error from the sampling of rows (the humans that set each cut, the AI rows above
+  it), not from the choice of sets: variants closer than that are not told apart.
+- `tpr@1%fpr generated` and `edited`: of one class, on the sets with at least 100 rows of it.
+- `tpr@5%fpr` and `auroc`: on every set with humans and AI, the small ones included.
+- `flagged human`, `ai`, `humanized`: the share its own verdict doesn't call human, of the
+  humans, of the AI rows, and of the AI rows of the humanizer sets (those that report `bypass`).
 
 A run uses the first GPU, or the CPU when there is none (`ACCELERATE_USE_CPU=1` forces it). On
 more GPUs, a copy of the model on each scores its share of the batches, with the same
@@ -116,8 +142,9 @@ Nothing but `version` is checked of the detector: a change that alters the reado
 
 The official results are the HF dataset `aidbench/results`, in the same layout, the latest per
 split; its history keeps the older ones. A leaderboard is reproduced by an aidbench commit and a
-commit of `aidbench/results`. `aidb report` marks an eval set scored by another `version` than
-the code's with †, and skips one scored on other data than the source pins.
+commit of `aidbench/results`, which `aidb leaderboard` prints under its table. A result scored by
+another `version` than the code's is marked with †, and one scored on other data than the source
+pins is skipped.
 
 Maintainers publish a bundled detector's results after a run (needs write access):
 
@@ -212,7 +239,8 @@ readouts = runner.run(["wasitai", "wasitai-short", "tickets"])
 results = Report(catalog).results(readouts)
 ```
 
-`results` is a polars frame: `task`, `detector`, `variant`, `scope`, `metric`, `n`, `value`.
+`results` is a polars frame: `task`, `detector`, `variant`, `stale`, `scope`, `metric`, `n`,
+`value` and `error`, the standard error of the metrics that estimate one.
 
 - A detector is any instance: its constructor takes what it needs (a checkpoint, a config). One
   that isn't a module of its own overrides `name()`, which names its results folder.
@@ -229,18 +257,37 @@ results = Report(catalog).results(readouts)
 - Progress goes to the `aidbench` logger at INFO; the CLI prints it, a library user configures
   logging.
 
-Your detector and a published one on the tasks you choose, each with its own tables:
+`Report(catalog).show(results, Console())` prints the tables of `aidb report`, and
+`.markdown(results)` returns them. Your checkpoints next to the published detectors, on the
+tasks you choose:
 
 ```python
-from aidbench import Readouts
+from aidbench import Leaderboard, Readouts
 from rich.console import Console
 
-folder, sha = Readouts.fetch()  # aidbench/results, the latest commit
+tasks = ["wasitai", "wasitai-short"]
 report = Report(catalog)
-published = Readouts.scan(folder / "mesmer")
-both = report.results([*published, *readouts], ["wasitai", "wasitai-short"])
-report.show(both, Console())  # or report.markdown(both)
+folder, sha = Readouts.fetch()  # aidbench/results, the latest commit
+published = report.results(Readouts.scan(folder), tasks)
+published.write_parquet("published.parquet")  # it changes with `sha` and `tasks` only
+
+mine = report.results(readouts, tasks)
+board = Leaderboard(pl.concat([published, mine]))
+board.show(Console())  # or board.markdown()
+board.frame.filter(detector="runs")  # polars, a row per variant: assert on it, log it, plot it
 ```
+
+- A leaderboard reads nothing but results frames, and they add up: the published detectors are
+  evaluated once and kept, a training run evaluates its own readouts only.
+- A row is a detector variant, so the checkpoints of one detector rank next to each other.
+- A column is over the tasks of the frame. A variant that lacks one of them has a null there:
+  pass the same `tasks` to every `results` to rank on the sets all of them have.
+- A task of yours joins a column by the metric it reports: `TprAtFpr(fpr=0.01)` where the humans
+  support a 1% cut, `TprAtFpr(fpr=0.05)` and `Auroc()` on any set with humans, `Flagged()` for
+  the flag rates, `Bypass()` on a humanizer set. `Leaderboard(results, least=20)` lowers the
+  rows a class needs for its own column.
+- `board.sets` has the number of sets of each column. Any other view (one set across detectors,
+  another mean) is a polars expression on the results frame.
 
 On several GPUs the same script runs under `accelerate launch --num_processes N`: every process
 scores its share and gets all the readouts, and only the main one writes them.

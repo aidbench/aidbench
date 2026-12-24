@@ -3,6 +3,7 @@
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector, DetectorMeta
 from aidbench.errors import AidbError
+from aidbench.leaderboard import Leaderboard
 from aidbench.local import Local
 from aidbench.metric import Metric
 from aidbench.report import Report
@@ -17,6 +18,7 @@ __all__ = [
     "Catalog",
     "Detector",
     "DetectorMeta",
+    "Leaderboard",
     "Local",
     "Metric",
     "Readouts",

@@ -1,4 +1,4 @@
-"""aidb: list, build, run and report."""
+"""aidb: list, build, run, report and leaderboard."""
 
 import json
 import logging
@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 import datasets
 import huggingface_hub
+import polars as pl
 import transformers
 import typer
 from accelerate import PartialState
@@ -18,6 +19,7 @@ from rich.table import Column, Table
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector
 from aidbench.errors import AidbError
+from aidbench.leaderboard import Leaderboard
 from aidbench.report import Report
 from aidbench.results import RESULTS_REPO, Readouts
 from aidbench.runner import Runner
@@ -36,6 +38,10 @@ app = typer.Typer(
 Sources = Annotated[
     list[str] | None,
     typer.Option("--sources", metavar="MODULE", help="a module with your own sources"),
+]
+Format = Annotated[
+    Literal["ascii", "markdown"],
+    typer.Option("--format", metavar="FORMAT", help="ascii for a terminal, markdown for a PR"),
 ]
 
 
@@ -71,6 +77,24 @@ def catalog_of(modules: list[str] | None) -> Catalog:
         for source in Catalog.scan(module):
             catalog.add(source)
     return catalog
+
+
+def evaluated(reporter: Report, readouts: list[Readouts]) -> pl.DataFrame:
+    """The results of readouts, each detector's checked against the code when the code has it."""
+    by: dict[str, list[Readouts]] = {}
+    for found in readouts:
+        by.setdefault(found.stamp.detector, []).append(found)
+    parts = []
+    for name, own in by.items():
+        try:
+            coded = Detector.find(name, None)
+        except AidbError:
+            coded = None  # not in the code: every readout counts, none is checked for its version
+        parts.append(reporter.results(own, None, coded))
+    results = pl.concat(parts)
+    if results.is_empty():
+        raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
+    return results
 
 
 def listing(*headers: str) -> Table:
@@ -205,10 +229,7 @@ def report(
         ),
     ],
     sources: Sources = None,
-    format: Annotated[
-        Literal["ascii", "markdown"],
-        typer.Option("--format", metavar="FORMAT", help="ascii for a terminal, markdown for a PR"),
-    ] = "ascii",
+    format: Format = "ascii",
     out: Annotated[
         Path | None, typer.Option(metavar="DIR", help="also write DIR/report.json")
     ] = None,
@@ -222,14 +243,9 @@ def report(
     names = sorted({found.stamp.detector for found in readouts})
     if len(names) != 1:
         found = f"the readouts of {len(names)} detectors" if names else "no readouts"
-        raise AidbError(f"{folder} has {found}; a report is of one: results/<detector>")
-    try:
-        coded = Detector.find(names[0], None)
-    except AidbError:
-        coded = None  # not in the code: every readout counts, none is checked for its version
-    results = reporter.results(readouts, None, coded)
-    if results.is_empty():
-        raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
+        hint = "a report is of one, results/<detector>; aidb leaderboard ranks them"
+        raise AidbError(f"{folder} has {found}; {hint}")
+    results = evaluated(reporter, readouts)
     if format == "markdown":
         typer.echo(reporter.markdown(results))
     else:
@@ -237,3 +253,44 @@ def report(
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "report.json").write_text(json.dumps(results.to_dicts(), indent=1) + "\n")
+
+
+@app.command()
+def leaderboard(
+    folder: Annotated[
+        Path | None,
+        typer.Argument(metavar="[DIR]", help=f"a results folder; {RESULTS_REPO} when left out"),
+    ] = None,
+    revision: Annotated[
+        str | None,
+        typer.Option(metavar="SHA", help=f"the commit of {RESULTS_REPO}; the latest when left out"),
+    ] = None,
+    sources: Sources = None,
+    format: Format = "ascii",
+    out: Annotated[
+        Path | None, typer.Option(metavar="DIR", help="also write DIR/leaderboard.json")
+    ] = None,
+) -> None:
+    """Rank the detectors of a results folder.
+
+    A row per detector variant, sorted by its tpr@1%fpr. A column is the mean over the eval sets
+    that report it, and a dash for a variant that lacks one of them."""
+    if folder and revision:
+        raise AidbError(f"--revision is a commit of {RESULTS_REPO}, not of a local folder")
+    origin = None
+    if folder is None:
+        folder, sha = Readouts.fetch(revision)
+        origin = f"results: {RESULTS_REPO}@{sha[:7]}"
+    readouts = Readouts.scan(folder)
+    if not readouts:
+        raise AidbError(f"{folder} has no readouts")
+    board = Leaderboard(evaluated(Report(catalog_of(sources)), readouts))
+    if format == "markdown":
+        typer.echo(board.markdown())
+    else:
+        board.show(Console(highlight=False))
+    if origin is not None:
+        typer.echo(f"\n{origin}")
+    if out is not None:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "leaderboard.json").write_text(json.dumps(board.frame.to_dicts(), indent=1) + "\n")

@@ -87,6 +87,6 @@ class EpochAi(Source):
                 name="epochai",
                 split="test",
                 lead=TprAtFpr(fpr=0.01),
-                metrics=[Auroc(), Flagged(), MacroF1()],
+                metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
             )
         ]

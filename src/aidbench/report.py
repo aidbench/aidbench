@@ -165,14 +165,8 @@ class Report:
         for heading, cells in Report.variants(results):
             console.print(Text(heading, style="bold"), end="\n\n")
             for title, frame in self.tables(cells).items():
-                table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
-                table.add_column(SET, no_wrap=True)
-                for column in frame.columns[1:]:
-                    table.add_column(column, justify="right", no_wrap=True)
-                for row in frame.rows():
-                    table.add_row(*[Report.text(cell) for cell in row])
                 console.print(Text(title))
-                console.print(table)
+                console.print(Report.ascii(frame))
             if cells["stale"].any():
                 console.print(FOOTNOTE)
 
@@ -182,10 +176,7 @@ class Report:
         for heading, cells in Report.variants(results):
             sections.append(f"## {heading}")
             for title, frame in self.tables(cells).items():
-                lines = [frame.columns, ["---", *["---:"] * (frame.width - 1)]]
-                lines += [[Report.text(cell) for cell in row] for row in frame.rows()]
-                table = "\n".join(f"| {' | '.join(line)} |" for line in lines)
-                sections.append(f"### {title}\n\n{table}")
+                sections.append(f"### {title}\n\n{Report.pipes(frame)}")
             if cells["stale"].any():
                 sections.append(FOOTNOTE)
         return "\n\n".join(sections)
@@ -195,6 +186,24 @@ class Report:
         """The results of each detector variant, under its name."""
         by = results.partition_by("detector", "variant", as_dict=True, maintain_order=True)
         return [(f"{detector} {variant}", cells) for (detector, variant), cells in by.items()]
+
+    @staticmethod
+    def ascii(frame: pl.DataFrame) -> Table:
+        """A frame as a terminal table: its first column names the rows, the others are numbers."""
+        table = Table(box=box.SIMPLE_HEAD, pad_edge=False, collapse_padding=True)
+        table.add_column(frame.columns[0], no_wrap=True)
+        for column in frame.columns[1:]:
+            table.add_column(column, justify="right", no_wrap=True)
+        for row in frame.rows():
+            table.add_row(*[Report.text(cell) for cell in row])
+        return table
+
+    @staticmethod
+    def pipes(frame: pl.DataFrame) -> str:
+        """A frame as a markdown table."""
+        lines = [frame.columns, ["---", *["---:"] * (frame.width - 1)]]
+        lines += [[Report.text(cell) for cell in row] for row in frame.rows()]
+        return "\n".join(f"| {' | '.join(line)} |" for line in lines)
 
     @staticmethod
     def text(cell: str | int | float | None) -> str:

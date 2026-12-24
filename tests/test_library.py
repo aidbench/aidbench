@@ -9,7 +9,17 @@ from fakes.oracle import Right
 from fakes.toy import Toy
 from polars.testing import assert_frame_equal
 
-from aidbench import Catalog, Detector, DetectorMeta, Local, Metric, Report, Runner, Task
+from aidbench import (
+    Catalog,
+    Detector,
+    DetectorMeta,
+    Leaderboard,
+    Local,
+    Metric,
+    Report,
+    Runner,
+    Task,
+)
 from aidbench.metric import NONE
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
@@ -123,3 +133,33 @@ def test_next_to_other_detectors(catalog: Catalog) -> None:
     assert set(board["variant"]) == {"run-1", "right", "human", "ai", "noverdict"}
     assert results.filter(detector="fakes.oracle", metric="length").is_empty()
     assert "run-1" in report.markdown(results)
+
+
+def test_leaderboard_of_results_saved_apart(catalog: Catalog, tmp_path: Path) -> None:
+    """Results evaluated at another time add up with a run's, and rank on the sets all have."""
+    report = Report(catalog)
+    oracles = [
+        found
+        for detector in Detector.find("fakes.oracle", None)
+        for found in Runner(detector, catalog).run(["toy"])
+    ]
+    report.results(oracles, ["toy"]).write_parquet(tmp_path / "published.parquet")
+    published = pl.read_parquet(tmp_path / "published.parquet")
+    readouts = Runner(Checkpoint("run-1"), catalog).run(TASKS)
+
+    everything = Leaderboard(pl.concat([published, report.results(readouts, TASKS)]))
+    lead = dict(everything.frame.select("variant", "tpr@1%fpr").iter_rows())
+    assert everything.sets["tpr@1%fpr"] == 2  # toy and mine
+    assert lead["run-1"] == pytest.approx(1.0)
+    assert lead["right"] is None  # the oracles have no readouts of mine
+
+    shared = Leaderboard(pl.concat([published, report.results(readouts, ["toy"])]), least=1)
+    assert set(shared.frame["variant"][:3]) == {"run-1", "right", "noverdict"}  # tied at the top
+    assert dict(shared.frame.select("variant", "tpr@1%fpr generated").iter_rows()) == {
+        "run-1": 1.0,
+        "right": 1.0,
+        "noverdict": 1.0,
+        "human": 0.0,
+        "ai": 0.0,
+    }
+    assert "run-1" in shared.markdown()
