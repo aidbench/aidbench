@@ -6,6 +6,8 @@ from rich.console import Console
 
 from aidbench.catalog import Catalog
 from aidbench.detector import Detector
+from aidbench.format.markdown import Markdown
+from aidbench.format.terminal import Terminal
 from aidbench.report import STALE, Report
 from aidbench.results import Readouts
 
@@ -31,6 +33,12 @@ def old(readouts: list[Readouts]) -> list[Readouts]:
     ]
 
 
+def markdown(report: Report, results: pl.DataFrame) -> str:
+    out = io.StringIO()
+    Markdown(out).write(report.tables(results))
+    return out.getvalue()
+
+
 def test_tasks_limit_the_results(catalog: Catalog, readouts: list[Readouts]) -> None:
     results = Report(catalog).results(readouts, ["toy-ai"])
     assert set(results["task"]) == {"toy-ai"}
@@ -38,7 +46,7 @@ def test_tasks_limit_the_results(catalog: Catalog, readouts: list[Readouts]) -> 
 
 def test_no_readouts(catalog: Catalog) -> None:
     report = Report(catalog)
-    assert report.markdown(report.results([], None)) == ""
+    assert report.tables(report.results([], None)) == []
 
 
 def test_without_detectors_everything_counts(catalog: Catalog, readouts: list[Readouts]) -> None:
@@ -46,16 +54,16 @@ def test_without_detectors_everything_counts(catalog: Catalog, readouts: list[Re
     report = Report(catalog)
     results = report.results([*restamped(readouts, detector="gone"), *old(readouts)])
     assert set(results["detector"]) == {"gone", "fakes.oracle"}
-    assert STALE not in report.markdown(results)
+    assert STALE not in markdown(report, results)
 
 
 def test_another_version_is_flagged(catalog: Catalog, readouts: list[Readouts]) -> None:
     coded = Detector.find("fakes.oracle", None)
     report = Report(catalog)
-    assert STALE not in report.markdown(report.results(readouts, None, coded))
+    assert STALE not in markdown(report, report.results(readouts, None, coded))
     results = report.results(old(readouts), None, coded)
     assert set(results["variant"]) == VARIANTS
-    assert f"| toy{STALE} |" in report.markdown(results)
+    assert f"| toy{STALE} |" in markdown(report, results)
 
 
 def test_unknown_variant_is_skipped(catalog: Catalog, readouts: list[Readouts]) -> None:
@@ -76,8 +84,8 @@ def test_readouts_of_other_data_are_skipped(
 def test_both_formats_render(catalog: Catalog, results: pl.DataFrame) -> None:
     report = Report(catalog)
     console = Console(file=io.StringIO(), width=200)
-    report.show(results, console)
+    Terminal(console).write(report.tables(results))
     assert isinstance(console.file, io.StringIO)
-    for text in [console.file.getvalue(), report.markdown(results)]:
+    for text in [console.file.getvalue(), markdown(report, results)]:
         for name in set(results["task"]) | set(results["variant"]):
             assert name in text

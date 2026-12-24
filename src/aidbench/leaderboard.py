@@ -1,11 +1,11 @@
 """Detector variants side by side: a row each, a column the mean over the eval sets reporting it."""
 
 import polars as pl
-from rich.console import Console
 
 from aidbench.metrics.bypass import Bypass
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
-from aidbench.report import AUROC, FLAGGED, FOOTNOTE, STALE, Report
+from aidbench.report import AUROC, FLAGGED, FOOTNOTE, STALE
+from aidbench.table import Table
 
 TPR, LOOSE = TprAtFpr(fpr=0.01).name(), TprAtFpr(fpr=0.05).name()
 VARIANT = ["detector", "variant"]
@@ -88,25 +88,12 @@ class Leaderboard:
         )
         self.sets: dict[str, int] = dict(sets.iter_rows())  # the eval sets of each column
 
-    def table(self) -> pl.DataFrame:
-        """The frame as text, for either format: a row per variant, then the sets of each column."""
+    def table(self) -> Table:
+        """A row per variant under its name and †, the sets of each column as the footer."""
         shown = self.frame.columns[3:]
-        rows = [
-            [f"{detector} {variant}{STALE if stale else ''}", *[Report.text(c) for c in cells]]
-            for detector, variant, stale, *cells in self.frame.rows()
-        ]
-        rows.append(["sets", *[str(self.sets.get(name, "")) for name in shown]])
-        return pl.DataFrame(rows, schema=["detector", *shown], orient="row")
-
-    def show(self, console: Console) -> None:
-        """The table for a terminal, a word of a column's name per line."""
-        table = self.table()
-        console.print(
-            Report.ascii(table.rename({name: name.replace(" ", "\n") for name in table.columns}))
+        mark = pl.when("stale").then(pl.lit(STALE)).otherwise(pl.lit(""))
+        return Table(
+            self.frame.select(pl.format("{} {}{}", *VARIANT, mark).alias("detector"), *shown),
+            footer=["sets", *[self.sets.get(name, "") for name in shown]],
+            note=FOOTNOTE if self.frame["stale"].any() else "",
         )
-        if self.frame["stale"].any():
-            console.print(FOOTNOTE)
-
-    def markdown(self) -> str:
-        table = Report.pipes(self.table())
-        return f"{table}\n\n{FOOTNOTE}" if self.frame["stale"].any() else table

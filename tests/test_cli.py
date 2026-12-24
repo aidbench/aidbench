@@ -46,8 +46,8 @@ def test_run_one_variant(tmp_path: Path) -> None:
 
 
 def section(markdown: str, title: str) -> str:
-    """The table of a markdown report under the heading that starts with `title`."""
-    return markdown.split(f"### {title}")[1].split("#")[0]
+    """The table of a markdown report under the heading of the variant `right` and `title`."""
+    return markdown.split(f"### fakes.oracle right, {title}")[1].split("#")[0]
 
 
 def test_report_tables(results: Path) -> None:
@@ -55,7 +55,6 @@ def test_report_tables(results: Path) -> None:
     args = ["report", str(results / ORACLE / "right"), *SOURCES, "--format", "markdown"]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
-    assert "## fakes.oracle right" in result.output
     # four humans; every AI row above them, of both classes; auroc 1
     assert "| toy | 4 | 1.000 | 1.000 | 1.000 | 1.000 |" in section(result.output, "tpr@1%fpr")
     assert "| toy-ai | 1 | 0.000 |" in section(result.output, "bypass")
