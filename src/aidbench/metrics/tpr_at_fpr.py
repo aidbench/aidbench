@@ -4,7 +4,7 @@ from aidbench.metric import NONE, Metric
 
 
 class TprAtFpr(Metric, frozen=True):
-    """Per AI class, the share scored above the cut that flags `fpr` of the task's humans."""
+    """The share of AI above the cut that flags `fpr` of the task's humans: `all` and per class."""
 
     fpr: float
 
@@ -15,10 +15,20 @@ class TprAtFpr(Metric, frozen=True):
         human = rows.filter(pl.col("cls") == "human")["score"]
         if human.is_empty():
             return NONE
-        cut = human.quantile(1 - self.fpr, "higher")
-        caught = pl.col("score") > pl.lit(cut, pl.Float64)
-        return (
-            rows.filter(pl.col("cls") != "human")
-            .group_by(scope=pl.col("cls").cast(pl.String))
-            .agg(n=pl.len(), value=caught.mean())
-        )
+        # the cut is an estimate too: the share of humans above it is off by `spread`
+        spread = (self.fpr * (1 - self.fpr) / len(human)) ** 0.5
+        value, low, high = [
+            (pl.col("score") > pl.lit(human.quantile(1 - fpr, "higher"), pl.Float64)).mean()
+            for fpr in (self.fpr, max(self.fpr - spread, 0.0), min(self.fpr + spread, 1.0))
+        ]
+        ai = rows.filter(pl.col("cls") != "human")
+        by = pl.concat(
+            [
+                ai.select("score", scope=pl.lit("all")),
+                ai.select("score", scope=pl.col("cls").cast(pl.String)),
+            ]
+        ).group_by("scope")
+        found = by.agg(n=pl.len(), value=value, low=low, high=high)
+        counted = pl.col("value") * (1 - pl.col("value")) / pl.col("n")  # the AI rows are a sample
+        moved = ((pl.col("high") - pl.col("low")) / 2) ** 2  # the tpr one `spread` either way
+        return found.select("scope", "n", "value", error=(counted + moved).sqrt())

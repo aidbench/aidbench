@@ -56,8 +56,8 @@ def test_report_tables(results: Path) -> None:
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
     assert "## fakes.oracle right" in result.output
-    # four humans; every edited and generated row above them; auroc 1
-    assert "| toy | 4 | 1.000 | 1.000 | 1.000 |" in section(result.output, "tpr@1%fpr")
+    # four humans; every AI row above them, of both classes; auroc 1
+    assert "| toy | 4 | 1.000 | 1.000 | 1.000 | 1.000 |" in section(result.output, "tpr@1%fpr")
     assert "| toy-ai | 1 | 0.000 |" in section(result.output, "bypass")
     assert "| toy-ai | 1 | 1.000 |" in section(result.output, "flagged, sets without humans")
     assert "| toy | 4 | 0.000 |" in section(result.output, "flagged, humans")
@@ -80,6 +80,35 @@ def test_report_of_several_detectors(results: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["report", str(tmp_path), *SOURCES])
     assert result.exit_code == 1
     assert isinstance(result.exception, AidbError)
+
+
+def test_leaderboard(results: Path, tmp_path: Path) -> None:
+    """A row per variant, the best first; a dash where a variant has no verdict."""
+    args = ["leaderboard", str(results), *SOURCES, "--format", "markdown", "--out", str(tmp_path)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    # tpr@1%fpr and its error, tpr@5%fpr, auroc, then the flagged humans, AI and humanized AI
+    assert (
+        "| fakes.oracle right | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 |"
+        in result.output
+    )
+    assert "| fakes.oracle noverdict | 1.000 | 0.000 | 1.000 | 1.000 | — | — | — |" in result.output
+    assert (
+        "| fakes.oracle ai | 0.000 | 0.000 | 0.000 | 0.500 | 1.000 | 1.000 | 1.000 |"
+        in result.output
+    )
+    assert result.output.index("oracle right") < result.output.index("oracle ai")
+    assert "| sets | 1 |  | 1 | 1 | 1 | 1 | 1 |" in result.output
+    rows = json.loads((tmp_path / "leaderboard.json").read_text())
+    assert {row["variant"]: row["auroc"] for row in rows}["human"] == pytest.approx(0.5)
+
+
+def test_leaderboard_in_a_terminal(results: Path) -> None:
+    args = ["leaderboard", str(results), *SOURCES]
+    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    for name in ["right", "noverdict", "tpr@1%fpr", "humanized", "sets"]:
+        assert name in result.output
 
 
 def test_report_out(results: Path, tmp_path: Path) -> None:
@@ -128,6 +157,7 @@ def test_build_out(tmp_path: Path) -> None:
         ["run", "--detector", "fakes.oracle", "--variant", "nope", "-t", "toy", *SOURCES],
         ["build", "nope"],
         ["report", "nope"],
+        ["leaderboard", "nope"],
     ],
 )
 def test_mistakes(args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

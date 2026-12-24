@@ -7,7 +7,15 @@ from aidbench.detector import DetectorMeta
 from aidbench.metric import Metric
 
 SCOPE = pl.Enum(["all", "human", "edited", "generated"])  # `all`, or the rows of one `cls`
-RESULTS = pl.Schema({"scope": SCOPE, "metric": pl.String, "n": pl.Int64, "value": pl.Float64})
+RESULTS = pl.Schema(
+    {
+        "scope": SCOPE,
+        "metric": pl.String,
+        "n": pl.Int64,  # the rows the value is of
+        "value": pl.Float64,
+        "error": pl.Float64,  # its standard error; null for a metric that estimates none
+    }
+)
 
 
 class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
@@ -37,13 +45,12 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
         unscored = joined["score"].null_count()
         if unscored:
             raise ValueError(f"task {self.name}: {unscored} of {len(joined)} rows have no readout")
-        parts = [
-            metric.compute(joined)
-            .with_columns(metric=pl.lit(metric.name()))
-            .select(RESULTS.names())
-            .cast(RESULTS)
-            .sort("scope")
-            for metric in self.reported()
-            if metric.applies(detector)
-        ]
+        parts = []
+        for metric in self.reported():
+            if not metric.applies(detector):
+                continue
+            found = metric.compute(joined).with_columns(metric=pl.lit(metric.name()))
+            if "error" not in found.columns:
+                found = found.with_columns(error=pl.lit(None, pl.Float64))
+            parts.append(found.select(RESULTS.names()).cast(RESULTS).sort("scope"))
         return pl.concat(parts).drop_nulls("value")
