@@ -104,7 +104,7 @@ def test_leaderboard(results: Path, tmp_path: Path) -> None:
 
 def test_leaderboard_in_a_terminal(results: Path) -> None:
     args = ["leaderboard", str(results), *SOURCES]
-    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
     for name in ["right", "noverdict", "tpr@1%fpr", "humanized", "sets"]:
         assert name in result.output
@@ -125,7 +125,7 @@ def test_report_out(results: Path, tmp_path: Path) -> None:
 @pytest.mark.parametrize("format", ["ascii", "markdown"])
 def test_report_formats(results: Path, format: str) -> None:
     args = ["report", str(results / ORACLE), *SOURCES, "--format", format]
-    result = CliRunner().invoke(app, args, env={"COLUMNS": "200"})
+    result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
     for name in ["toy", "toy-edits", "toy-ai", "right", "noverdict", "tpr@1%fpr", "bypass"]:
         assert name in result.output
