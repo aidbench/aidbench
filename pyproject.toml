@@ -34,7 +34,7 @@ detectors = [
     "markdown-it-py>=4",  # Anagram's preprocessing
     "mwparserfromhell>=0.7",  # Anagram's preprocessing
     "numba>=0.61",  # Anagram's CRF decoder
-    "peft>=0.21",  # EditLens Llama's adapter
+    "peft>=0.21",  # the LoRA of Authentic, EcoSlop, EditLens Llama and VibeFlow
     "regex>=2026.9",  # Anagram's preprocessing
     "sacremoses>=0.2",  # MAGE's preprocessing
     "thinkst-zippy==0.1.3",

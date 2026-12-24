@@ -33,6 +33,9 @@ Bundled detectors:
 - `meld`: Ettin-1B with a prototype head over every token, a text's score the mean of its top
   tokens';
 - `mesmer`: Qwen3.5 4B and 9B with a document head, a three-way verdict (AI-edited is mixed);
+- `ecoslop`: EcoSlop-9B by [EcoGPT](https://ecogpt.com)
+  ([ecogpt/dualdet-v3-9b](https://huggingface.co/ecogpt/dualdet-v3-9b)), Qwen3.5-9B with a LoRA
+  and two calibrated heads, a three-way verdict;
 - token labellers, each giving `amount`, the share of AI characters:
   - `aidetector`: AI Detector 0.8B, Qwen3.5-0.8B over the text twice, AI at 60% AI characters;
   - `smaug`: Smaug E4B (Abacus.AI), Gemma 4 E4B with token and window heads, a three-way verdict;
@@ -45,8 +48,9 @@ overrides `clean(text)` when its authors preprocess the text, and `score(logits)
 isn't P(AI).
 
 A detector's folder has the LICENSE of its code: Apache-2.0, unless it vendors its authors'
-code, which keeps theirs (`paratrace` and `mesmer` are CC BY-NC-SA 4.0). `anagram/runtime` is its
-authors' inference code, unchanged; it states no license.
+code, which keeps theirs (`paratrace` and `mesmer` are CC BY-NC-SA 4.0, `ecoslop` is under the
+EcoGPT Attribution License). `anagram/runtime` is its authors' inference code, unchanged; it
+states no license.
 
 ## Run and report
 
