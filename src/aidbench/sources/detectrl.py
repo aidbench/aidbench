@@ -165,9 +165,9 @@ class DetectRl(Source):
             Task(
                 name="detectrl",
                 split="test",
-                lead=Auroc(),
+                lead=TprAtFpr(fpr=0.01),
                 metrics=[
-                    TprAtFpr(fpr=0.01),
+                    Auroc(),
                     Flagged(),
                     MacroF1(),
                     *[DetectRlF1(prefix=prefix) for prefix in ["domain", "llm", "attack"]],

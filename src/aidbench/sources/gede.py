@@ -108,8 +108,8 @@ class Gede(Source):
             Task(
                 name="gede",
                 split="test",
-                lead=Auroc(),
-                metrics=[TprAtFpr(fpr=0.01), Flagged(), MacroF1()],
+                lead=TprAtFpr(fpr=0.01),
+                metrics=[Auroc(), Flagged(), MacroF1()],
                 where=pl.col("condition").is_in(TABLE_21),  # an improved essay counts as AI
             )
         ]

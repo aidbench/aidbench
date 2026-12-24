@@ -10,9 +10,6 @@ class Flagged(Metric, frozen=True):
     def name(self) -> str:
         return "flagged"
 
-    def higher(self, scope: str) -> bool:
-        return scope != "human"  # flagged humans are false positives
-
     def compute(self, rows: pl.DataFrame) -> pl.DataFrame:
         by = rows.group_by(scope=pl.col("cls").cast(pl.String))
         return by.agg(n=pl.len(), value=(pl.col("verdict") != "human").mean())

@@ -88,9 +88,9 @@ class Aitdna(Source):
             Task(
                 name="aitdna",
                 split="test",
-                lead=Auroc(),
+                lead=TprAtFpr(fpr=0.05),  # 1% of the 95 humans would be one text
                 metrics=[
-                    TprAtFpr(fpr=0.05),  # 1% of the 95 humans would be one text
+                    Auroc(),
                     Flagged(),
                     MacroF1(),
                     Spearman(readout="amount", target="ai_share"),

@@ -13,6 +13,7 @@ from aidbench import Catalog, Detector, DetectorMeta, Local, Metric, Report, Run
 from aidbench.metric import NONE
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 
 MINE = pl.DataFrame(
     {
@@ -64,7 +65,7 @@ class Length(Metric, frozen=True):
 @pytest.fixture
 def catalog() -> Catalog:
     catalog = Catalog([Toy()])
-    mine = Task(name="mine", split="test", lead=Auroc(), metrics=[Flagged()])
+    mine = Task(name="mine", split="test", lead=TprAtFpr(fpr=0.01), metrics=[Auroc(), Flagged()])
     catalog.add(Local("mine", {"test": MINE}, [mine]))
     plain = Task(name="toy-plain", split="test", lead=Auroc(), metrics=[Length()], where=PLAIN)
     catalog.add_task("toy", plain)
