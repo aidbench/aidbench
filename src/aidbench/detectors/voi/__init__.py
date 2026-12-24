@@ -9,6 +9,7 @@ Its verdict is the bands of its `bands.json`, the labels it was trained against:
 from abc import abstractmethod
 
 import polars as pl
+import torch
 
 from aidbench.classifier import Classifier, ClassifierMeta
 from aidbench.detectors.voi.text import ascii_typography, blank_code_blocks
@@ -26,12 +27,12 @@ class Voi(Classifier):
     def clean(self, text: str) -> str:
         return blank_code_blocks(ascii_typography(text))
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
         meta = self.meta()
         score = pl.col("score")
         return (
             super()
-            .predict(rows)
+            .predict(batch)
             .with_columns(
                 amount=score,
                 verdict=pl.when(score < meta.human_max)

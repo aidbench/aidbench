@@ -47,6 +47,12 @@ def test_any_batch_size_gives_the_same(catalog: Catalog, tmp_path: Path, batch_s
     assert_frame_equal(found.frame, by_two.frame)
 
 
+def test_no_loader_processes_give_the_same(catalog: Catalog, tmp_path: Path) -> None:
+    [ahead] = run(Counting(), catalog, tmp_path / "ahead")
+    [found] = Runner(Counting(), catalog, tmp_path / "inline", workers=0).run(["toy-extra"])
+    assert_frame_equal(found.frame, ahead.frame)
+
+
 def test_saved_readouts_read_back(catalog: Catalog, tmp_path: Path) -> None:
     [found] = run(Counting(), catalog, tmp_path)
     [stored] = Readouts.scan(tmp_path)
@@ -118,12 +124,12 @@ class Pooled(Counting):
     def columns(self) -> pl.Schema:
         return pl.Schema({"pooled": pl.List(pl.Float32), "length": pl.Int32})
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        own = rows.select(
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        own = pl.DataFrame({"text": batch}).select(
             pooled=pl.concat_list(pl.col("text").str.len_chars(), pl.lit(1)),
             length=pl.col("text").str.len_chars(),
         )
-        return pl.concat([super().predict(rows), own], how="horizontal")
+        return pl.concat([super().predict(batch), own], how="horizontal")
 
 
 def test_own_columns_are_kept(catalog: Catalog, tmp_path: Path) -> None:
@@ -143,8 +149,8 @@ def test_own_columns_are_kept(catalog: Catalog, tmp_path: Path) -> None:
 class Undelivered(Pooled):
     """Declares a column and doesn't give it."""
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        return super().predict(rows).drop("pooled")
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        return super().predict(batch).drop("pooled")
 
 
 @pytest.mark.parametrize("name", ["score", "amount", "sample_id"])
@@ -158,18 +164,18 @@ def test_own_column_of_a_taken_name(catalog: Catalog, name: str) -> None:
 
 
 class Short(Right):
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        return super().predict(rows).head(len(rows) - 1)
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        return super().predict(batch).head(len(batch) - 1)
 
 
 class Unscored(Right):
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        return super().predict(rows).drop("score")
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        return super().predict(batch).drop("score")
 
 
 class Undeclared(Right):
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        return super().predict(rows).with_columns(extra=pl.lit(1.0))
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        return super().predict(batch).with_columns(extra=pl.lit(1.0))
 
 
 class BinarySayingMixed(Right):

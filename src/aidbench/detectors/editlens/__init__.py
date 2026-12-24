@@ -35,8 +35,8 @@ class EditLens(Classifier):
         e = np.exp(logits - logits.max(axis=1, keepdims=True))
         return e / e.sum(axis=1, keepdims=True) @ np.arange(BUCKETS) / (BUCKETS - 1)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        return super().predict(rows).with_columns(amount="score")
+    def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
+        return super().predict(batch).with_columns(amount="score")
 
 
 class EditLensRoberta(EditLens):
@@ -101,7 +101,6 @@ class EditLensLlama(EditLens):
 
     def load(self, device: torch.device) -> None:
         meta = self.meta()
-        self.device = device
         self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
         self.tokenizer.padding_side = "left"  # the head reads the last token
         model = AutoModelForSequenceClassification.from_pretrained(

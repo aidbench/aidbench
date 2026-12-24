@@ -18,7 +18,7 @@ class SlopScoreMeta(DetectorMeta, frozen=True):
     contrast_stages: list[int]  # stage 2 needs wink-pos-tagger, which is JS only
 
 
-class SlopScore(Detector):
+class SlopScore(Detector[list[float]]):
     def meta(self) -> SlopScoreMeta:
         return SlopScoreMeta(
             variant="base",
@@ -40,14 +40,14 @@ class SlopScore(Detector):
         )
 
     def load(self, device: torch.device) -> None:
-        """Ignores `device`: regexes and set lookups on the CPU."""
+        """Ignores `device`: regexes and set lookups, in the loader processes."""
         meta = self.meta()
         self.cut = meta.cut
         self.scorer = Scorer(dict(meta.weights), dict(meta.ranges))
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        scores = [self.scorer.score(text) for text in rows["text"]]
+    def prepare(self, texts: list[str]) -> list[float]:
+        return [self.scorer.score(text) for text in texts]
+
+    def predict(self, batch: list[float]) -> pl.DataFrame:
         ai = pl.col("score") > self.cut
-        return pl.DataFrame({"score": scores}).with_columns(
-            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
-        )
+        return pl.DataFrame({"score": batch}).with_columns(verdict=self.binary(ai))

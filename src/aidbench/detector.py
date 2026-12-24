@@ -1,4 +1,4 @@
-"""A detector: its settings in a pydantic meta, and its readouts for a batch of rows."""
+"""A detector: its settings in a pydantic meta, and its readouts for a batch of texts."""
 
 from abc import ABC, abstractmethod
 
@@ -12,14 +12,6 @@ from aidbench.scan import Scan
 from aidbench.schema import Schema
 
 PACKAGE = "aidbench.detectors"
-INPUTS = pl.Schema(  # what a detector sees of a row, never its labels
-    {
-        "source": pl.String,
-        "split": pl.String,
-        "sample_id": pl.String,  # with `source` and `split`, joins to the source's own columns
-        "text": pl.String,
-    }
-)
 READOUTS = pl.Schema(
     {
         "score": pl.Float32,  # ranks texts, higher is more AI
@@ -40,7 +32,7 @@ class DetectorMeta(BaseModel, frozen=True):
     mixed: bool = False  # whether its verdict can say mixed; a binary one says only human or ai
 
 
-class Detector(ABC):
+class Detector[B](ABC):  # B: what its `prepare` hands to its `predict`
     @abstractmethod
     def meta(self) -> DetectorMeta: ...
 
@@ -50,9 +42,17 @@ class Detector(ABC):
         copy. Imports of the detector's own libraries go here, so listing detectors stays cheap."""
 
     @abstractmethod
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        """`READOUTS` per row of `INPUTS`, in order, and its own `columns`; `verdict` and
-        `amount` may be left out."""
+    def prepare(self, texts: list[str]) -> B:
+        """A batch of texts as `predict` reads it, made in a loader process: no GPU, no polars."""
+
+    @abstractmethod
+    def predict(self, batch: B) -> pl.DataFrame:
+        """`READOUTS` per text of a `prepare` answer, its tensors on the device, and `columns`."""
+
+    @staticmethod
+    def binary(ai: pl.Expr) -> pl.Expr:
+        """The verdict of a detector that says ai where `ai` holds and human elsewhere."""
+        return pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
 
     def columns(self) -> pl.Schema:
         """Its own readout columns: `predict` gives them too, and the results keep them."""

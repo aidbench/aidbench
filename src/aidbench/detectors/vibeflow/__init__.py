@@ -29,7 +29,7 @@ class VibeflowMeta(DetectorMeta, frozen=True):
     max_length: int  # tokens with EOS; longer texts are truncated
 
 
-class Vibeflow(Detector):
+class Vibeflow(Detector[tuple[torch.Tensor, torch.Tensor, np.ndarray]]):
     def meta(self) -> VibeflowMeta:
         return VibeflowMeta(
             variant="4b",
@@ -57,12 +57,11 @@ class Vibeflow(Detector):
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             meta.repo, revision=meta.revision, subfolder=BACKBONE
         )
-        self.device = device
         self.model = VibeflowModel.load(meta.repo, meta.revision, policy["weights"], device)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor, np.ndarray]:
+        """The padded ids, their lengths and the words of each raw text."""
         meta = self.meta()
-        texts = rows["text"].to_list()
         enc = self.tokenizer([clean(t) for t in texts], add_special_tokens=False, verbose=False)
         ids = [[*row[: meta.max_length - 1], self.eos] for row in enc["input_ids"]]
         lengths = torch.tensor([len(row) for row in ids])
@@ -70,10 +69,13 @@ class Vibeflow(Detector):
         batch = torch.full((len(ids), width), self.eos)
         for j, row in enumerate(ids):
             batch[j, : len(row)] = torch.tensor(row, dtype=torch.long)
+        return batch, lengths, np.array([len(t.split()) for t in texts])
+
+    def predict(self, batch: tuple[torch.Tensor, torch.Tensor, np.ndarray]) -> pl.DataFrame:
+        ids, lengths, words = batch
         with torch.inference_mode():
-            z = self.model(batch.to(self.device), lengths.to(self.device)).double().cpu().numpy()
+            z = self.model(ids, lengths).double().cpu().numpy()
         margin = np.logaddexp(z[:, 1], z[:, 2]) - z[:, 0]
-        words = np.array([len(t.split()) for t in texts])
         cut = np.array(self.cuts)[np.searchsorted(self.breaks, words, side="right")]
         verdict = np.where(margin <= cut, "human", np.where(z[:, 1] >= z[:, 2], "ai", "mixed"))
         short = words < self.min_words

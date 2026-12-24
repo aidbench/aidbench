@@ -126,6 +126,9 @@ readouts:
 accelerate launch --num_processes 2 -m aidbench run --detector desklib -t wasitai
 ```
 
+The texts are cleaned and tokenized ahead of the GPU by 8 processes per GPU; `--workers` sets
+their number, and 0 does that work in the scoring process.
+
 ## Results
 
 A run writes the readouts of each split it scores into `results/`, a local cache:
@@ -164,7 +167,7 @@ import torch
 from aidbench import Detector, DetectorMeta
 
 
-class Mine(Detector):
+class Mine(Detector[dict[str, torch.Tensor]]):  # what its prepare hands to its predict
     def meta(self) -> DetectorMeta:
         return DetectorMeta(
             variant="base",
@@ -175,15 +178,25 @@ class Mine(Detector):
 
     def load(self, device: torch.device) -> None: ...
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        """`score` per row, higher is more AI; `verdict` (human, mixed or ai) and `amount`
-        when the model has them.
-        `rows` has `source`, `split`, `sample_id` and `text`, never the labels."""
+    def prepare(self, texts: list[str]) -> dict[str, torch.Tensor]:
+        """What `predict` needs of a batch of texts: cleaned, tokenized, padded."""
+
+    def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
+        """`score` per text, higher is more AI; `verdict` (human, mixed or ai) and `amount`
+        when the model has them."""
 ```
 
 ```
 aidb run --detector mypkg.mine -t gede
 ```
+
+A batch is scored in two steps, so the CPU prepares the next batches while the GPU runs one:
+
+- `prepare` runs in a process forked after `load`, so it reads what `load` set up (a tokenizer,
+  a cleaner) and must leave the GPU and polars alone. It returns what it likes: tensors, numpy
+  arrays, plain values, nested in dicts, tuples and lists. Token-sized data goes in tensors or
+  arrays, not in Python lists.
+- `predict` gets that back with its tensors on the device and runs the model.
 
 The meta's `repo`, `revision`, `reference` and `license` say where published weights are; a
 detector of your own can leave them out. A detector can keep columns of its own next to the

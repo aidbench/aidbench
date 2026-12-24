@@ -1,16 +1,18 @@
 """Scores the splits of some tasks with one detector, reusing the current readouts."""
 
 import logging
+import os
 from importlib.metadata import version as package_version
 from pathlib import Path
 
 import polars as pl
 from accelerate import PartialState
-from accelerate.utils import gather_object
+from accelerate.utils import gather_object, send_to_device
+from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from aidbench.catalog import Catalog
-from aidbench.detector import INPUTS, READOUTS, Detector
+from aidbench.detector import READOUTS, Detector
 from aidbench.results import Readouts, Stamp
 from aidbench.schema import Schema
 from aidbench.source import Source
@@ -18,6 +20,7 @@ from aidbench.source import Source
 REQUIRED = pl.Schema({"score": READOUTS["score"]})  # of a `predict` answer; the rest may be absent
 OPTIONAL = pl.Schema({c: t for c, t in READOUTS.items() if c not in REQUIRED})
 log = logging.getLogger(__name__)
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")  # the loader processes are forked
 
 
 class Runner:
@@ -28,6 +31,7 @@ class Runner:
         results: Path | None = None,
         rescore: bool = False,
         state: PartialState | None = None,
+        workers: int = 8,
     ) -> None:
         reserved = [c for c in detector.columns() if c in READOUTS or c == "sample_id"]
         if reserved:
@@ -38,6 +42,7 @@ class Runner:
         self.rescore = rescore  # even the splits whose readouts are current
         # this process among those of `accelerate launch`, or the only one
         self.state = state or PartialState()
+        self.workers = workers  # loader processes per rank preparing batches ahead; 0: none
         self.label = f"{detector.name()} {detector.meta().variant}"
         self.loaded = False
 
@@ -98,20 +103,30 @@ class Runner:
     def readouts(self, rows: pl.DataFrame, source: str, split: str) -> pl.DataFrame:
         """`sample_id`, `READOUTS` and the detector's own columns of a split's rows, each rank
         scoring every Nth batch."""
-        inputs = rows.select(
-            source=pl.lit(source), split=pl.lit(split), sample_id="sample_id", text="text"
-        ).cast(INPUTS)
-        order = inputs["text"].str.len_bytes().arg_sort()
+        texts = rows["text"].to_list()  # plain strings: a forked loader process can't call polars
+        order = rows["text"].str.len_bytes().arg_sort()
         size = self.detector.meta().batch_size
-        batches = [order[start : start + size] for start in range(0, len(inputs), size)]
-        ranks = self.state.num_processes
+        batches = [order[start : start + size] for start in range(0, len(rows), size)]
+        ranks, device = self.state.num_processes, self.state.device
+        mine = batches[self.state.process_index :: ranks]
+        workers = min(self.workers, len(mine))
+        loader = DataLoader(
+            [[texts[i] for i in batch] for batch in mine],  # ty: ignore[invalid-argument-type]
+            batch_size=None,  # an item is a batch already
+            collate_fn=self.detector.prepare,  # called on an item where it is read: in a worker
+            num_workers=workers,
+            prefetch_factor=4 if workers else None,
+            multiprocessing_context="fork" if workers else None,  # they inherit what `load` made
+            pin_memory=device.type == "cuda",  # ty: ignore[missing-union-attribute]
+        )
         desc = f"scoring {source}/{split} with {self.label}"
         main = self.state.is_main_process
         parts = []
-        with tqdm(total=len(inputs), desc=desc, unit="text", disable=not main) as bar:
-            for step, batch in enumerate(batches[self.state.process_index :: ranks]):
-                out = self.check(self.detector.predict(inputs[batch]), len(batch))
-                out = out.insert_column(0, inputs["sample_id"].gather(batch))
+        with tqdm(total=len(rows), desc=desc, unit="text", disable=not main) as bar:
+            for step, (batch, prepared) in enumerate(zip(mine, loader, strict=True)):
+                prepared = send_to_device(prepared, device, non_blocking=True)
+                out = self.check(self.detector.predict(prepared), len(batch))
+                out = out.insert_column(0, rows["sample_id"].gather(batch))
                 parts.append(out.with_columns(row=batch))
                 # the main bar counts every rank's batch of this step
                 bar.update(sum(len(b) for b in batches[step * ranks : (step + 1) * ranks]))

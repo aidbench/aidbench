@@ -37,7 +37,14 @@ class SmaugMeta(DetectorMeta, frozen=True):
     max_length: int  # a window with its start token
 
 
-class Smaug(Detector):
+# the forward passes of the texts' windows (ids, mask), each window's (text, start, tokens with
+# its start token), and each text's token widths and sentences
+type Batch = tuple[
+    list[tuple[torch.Tensor, torch.Tensor]], np.ndarray, list[np.ndarray], list[np.ndarray]
+]
+
+
+class Smaug(Detector[Batch]):
     def meta(self) -> SmaugMeta:
         return SmaugMeta(
             variant="e4b",
@@ -53,7 +60,6 @@ class Smaug(Detector):
 
     def load(self, device: torch.device) -> None:
         meta = self.meta()
-        self.device = device
         # its config names its own classes, so `AutoTokenizer` would ask for its remote code
         self.tokenizer = GemmaTokenizer.from_pretrained(meta.repo, revision=meta.revision)
         self.model = SmaugModel.from_pretrained(
@@ -79,10 +85,10 @@ class Smaug(Detector):
             dim=1,
         ).to(device)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> Batch:
         size = self.meta().max_length - 1  # text tokens of a window
-        windows, owner, starts, widths, sentences = [], [], [], [], []
-        for j, raw in enumerate(rows["text"]):
+        windows, where, widths, sentences = [], [], [], []
+        for j, raw in enumerate(texts):
             text = norm_text(raw)
             enc = self.tokenizer(text, return_offsets_mapping=True, verbose=False)
             ids = list(enc["input_ids"])[: self.cap + 1]
@@ -100,11 +106,8 @@ class Smaug(Detector):
             for start in first:
                 window = ids[:1] + body[start : start + size]
                 windows.append(window + window[1:])  # twice; labels are read on the second copy
-                owner.append(j)
-                starts.append(start)
-        longest = max((len(w) for w in widths), default=0)
-        token_sum = np.zeros((len(rows), longest, 3))
-        window_sum, count = np.zeros_like(token_sum), np.zeros((len(rows), longest))
+                where.append((j, start, len(window)))
+        passes = []
         step = self.meta().batch_size
         for first in range(0, len(windows), step):
             batch = windows[first : first + step]
@@ -114,18 +117,27 @@ class Smaug(Detector):
             for r, window in enumerate(batch):
                 ids[r, : len(window)] = torch.tensor(window, dtype=torch.long)
                 mask[r, : len(window)] = 1
+            passes.append((ids, mask))
+        return passes, np.asarray(where, np.int64).reshape(-1, 3), widths, sentences
+
+    def predict(self, batch: Batch) -> pl.DataFrame:
+        passes, where, widths, sentences = batch
+        longest = max(len(w) for w in widths)
+        token_sum = np.zeros((len(widths), longest, 3))
+        window_sum, count = np.zeros_like(token_sum), np.zeros((len(widths), longest))
+        window = iter(where.tolist())
+        for ids, mask in passes:
             with torch.inference_mode():
-                out = self.model(input_ids=ids.to(self.device), attention_mask=mask.to(self.device))
+                out = self.model(input_ids=ids, attention_mask=mask)
                 probs = torch.softmax(out.token_logits.float(), dim=-1).cpu().numpy()
                 prior = torch.softmax(out.window_logits.float(), dim=-1) @ self.phi
                 prior = (prior / prior.sum(dim=1, keepdim=True)).cpu().numpy()
-            for k, window in enumerate(batch):
-                half = (len(window) + 1) // 2  # the window with its start token
-                j, at = owner[first + k], starts[first + k]
+            for k in range(len(ids)):
+                j, at, half = next(window)  # half: the window with its start token
                 token_sum[j, at : at + half - 1] += probs[k, half : 2 * half - 1]
                 window_sum[j, at : at + half - 1] += prior[k]
                 count[j, at : at + half - 1] += 1
-        shares = np.zeros((len(rows), 3))
+        shares = np.zeros((len(widths), 3))
         shares[:, 0] = 1.0  # a text with no tokens: all human, so score and amount are 0
         for j, (w, s) in enumerate(zip(widths, sentences, strict=True)):
             n = len(w)

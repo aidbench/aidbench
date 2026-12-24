@@ -39,7 +39,14 @@ class OuroborosMeta(DetectorMeta, frozen=True):
     stride: int  # tokens between window starts
 
 
-class Ouroboros(Detector):
+# the forward passes of the texts' windows (ids, mask, lengths), each window's (text, lo, hi),
+# the texts and their tokens' character spans
+type Batch = tuple[
+    list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]], np.ndarray, list[str], list[np.ndarray]
+]
+
+
+class Ouroboros(Detector[Batch]):
     def meta(self) -> OuroborosMeta:
         return OuroborosMeta(
             variant="1.7b",
@@ -75,12 +82,10 @@ class Ouroboros(Detector):
         self.pad = self.tokenizer.pad_token_id
         if self.pad is None:
             self.pad = self.tokenizer.eos_token_id  # its `load_tokenizer`
-        self.device = device
         self.model = OuroborosModel.load(meta.repo, meta.revision, device)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> Batch:
         meta = self.meta()
-        texts = rows["text"].to_list()
         enc = self.tokenizer(
             texts, add_special_tokens=False, return_offsets_mapping=True, verbose=False
         )
@@ -90,7 +95,7 @@ class Ouroboros(Detector):
             if ids
             for lo, hi in window_bounds(len(ids), meta.window, meta.stride)
         ]
-        windows: list[list] = [[] for _ in texts]
+        passes = []
         for first in range(0, len(jobs), WINDOWS):
             batch = jobs[first : first + WINDOWS]
             lengths = torch.tensor([hi - lo for _, lo, hi in batch])
@@ -102,18 +107,26 @@ class Ouroboros(Detector):
                 ids[row, :n] = window
                 ids[row, n : 2 * n] = window
                 mask[row, : 2 * n] = 1
+            passes.append((ids, mask, lengths))
+        spans = [np.asarray(o, np.int64).reshape(-1, 2) for o in enc["offset_mapping"]]
+        return passes, np.asarray(jobs, np.int64).reshape(-1, 3), texts, spans
+
+    def predict(self, batch: Batch) -> pl.DataFrame:
+        passes, jobs, texts, spans = batch
+        windows: list[list] = [[] for _ in texts]
+        job = iter(jobs.tolist())
+        for ids, mask, lengths in passes:
             with torch.inference_mode():
-                segment, mixed, token = self.model(
-                    ids.to(self.device), mask.to(self.device), lengths.to(self.device)
-                )
+                segment, mixed, token = self.model(ids, mask, lengths)
             seg = torch.softmax(segment.float(), -1).cpu().numpy()
             mix = torch.softmax(mixed.float(), -1)[:, 1].cpu().numpy()
             tok = token.float().cpu().numpy()
-            for row, (j, lo, hi) in enumerate(batch):
+            for row in range(len(ids)):
+                j, lo, hi = next(job)
                 windows[j].append((lo, hi, seg[row], tok[row, : hi - lo], float(mix[row])))
         score, verdict = np.zeros(len(texts)), []
         for j, text in enumerate(texts):
-            offsets = [tuple(o) for o in enc["offset_mapping"][j]]
+            offsets = [tuple(o) for o in spans[j].tolist()]
             features, mixed_logodds = aggregate(len(offsets), windows[j])
             f_ai, label = postprocess(
                 features, mixed_logodds, offsets, text, self.calibrator, self.post

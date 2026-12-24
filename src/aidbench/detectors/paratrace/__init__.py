@@ -44,18 +44,36 @@ class Paratrace(Classifier):
     def clean(self, text: str) -> str:
         return prepare(text)
 
-    def margins(self, windows: list[list[int]]) -> np.ndarray:
-        """Each window's log-odds of its expected AI share."""
+    def prepare(self, texts: list[str]) -> dict[str, torch.Tensor]:
+        """Every window of the texts padded to `max_length`, and the windows of each text."""
         size, pad = self.meta().max_length, self.tokenizer.pad_token_id
-        # a lone window gets an all-padding companion, dropped after
-        ids = torch.full((max(len(windows), 2), size), pad)
+        windows, counts = [], []
+        for text in texts:
+            ids = self.tokenizer(self.clean(text), add_special_tokens=False, verbose=False)
+            ids = ids["input_ids"]
+            counts.append(0)
+            for start in range(0, len(ids), size - STRIDE):
+                stop = min(start + size, len(ids))
+                windows.append(ids[start:stop])
+                counts[-1] += 1
+                if stop == len(ids):
+                    break
+        ids = torch.full((len(windows), size), pad)
         mask = torch.zeros_like(ids)
         for r, window in enumerate(windows):
             ids[r, : len(window)] = torch.tensor(window, dtype=torch.long)
             mask[r, : len(window)] = 1
+        return {"input_ids": ids, "attention_mask": mask, "windows": torch.tensor(counts)}
+
+    def margins(self, ids: torch.Tensor, mask: torch.Tensor) -> np.ndarray:
+        """Each window's log-odds of its expected AI share."""
+        windows = len(ids)
+        if windows == 1:  # a lone window gets an all-padding companion, dropped after
+            ids = torch.cat([ids, torch.full_like(ids, self.tokenizer.pad_token_id)])
+            mask = torch.cat([mask, torch.zeros_like(mask)])
         with torch.inference_mode():
-            out = self.model(input_ids=ids.to(self.device), attention_mask=mask.to(self.device))
-        logits = out.logits.float()[: len(windows)]
+            out = self.model(input_ids=ids, attention_mask=mask)
+        logits = out.logits.float()[:windows]
         levels = torch.linspace(0.0, 1.0, logits.shape[-1], device=logits.device)
         expected = (logits.softmax(dim=-1) @ levels).clamp(1e-6, 1 - 1e-6)
         margin = (torch.log(expected) - torch.log1p(-expected)).double().cpu().numpy()
@@ -63,27 +81,17 @@ class Paratrace(Classifier):
             raise FloatingPointError(f"{self.name()}: a non-finite window score")
         return margin
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
         meta = self.meta()
-        windows, owner = [], []
-        for j, text in enumerate(rows["text"]):
-            ids = self.tokenizer(self.clean(text), add_special_tokens=False, verbose=False)
-            ids = ids["input_ids"]
-            for start in range(0, len(ids), meta.max_length - STRIDE):
-                stop = min(start + meta.max_length, len(ids))
-                windows.append(ids[start:stop])
-                owner.append(j)
-                if stop == len(ids):
-                    break
-        step = meta.batch_size
-        chunks = [self.margins(windows[s : s + step]) for s in range(0, len(windows), step)]
+        ids, mask, step = batch["input_ids"], batch["attention_mask"], meta.batch_size
+        chunks = [
+            self.margins(ids[s : s + step], mask[s : s + step]) for s in range(0, len(ids), step)
+        ]
         margin = np.concatenate([np.empty(0), *chunks])
-        counts = np.bincount(owner, minlength=len(rows))
-        sums = np.bincount(owner, weights=margin, minlength=len(rows))
+        counts = batch["windows"].cpu().numpy()
+        owner = np.repeat(np.arange(len(counts)), counts)
+        sums = np.bincount(owner, weights=margin, minlength=len(counts))
         score = 1 / (1 + np.exp(-sums / np.maximum(counts, 1)))
         score[counts == 0] = EMPTY
         ai = pl.col("score") >= meta.cut  # its `>=`
-        return pl.DataFrame({"score": score}).with_columns(
-            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human")),
-            amount="score",
-        )
+        return pl.DataFrame({"score": score}).with_columns(verdict=self.binary(ai), amount="score")

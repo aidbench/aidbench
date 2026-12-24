@@ -23,19 +23,22 @@ class Oracle:
     def load(self, device: torch.device) -> None:
         pass
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        return pl.DataFrame([self.readout(*t.split()) for t in rows["text"]])
+    def prepare(self, texts: list[str]) -> list[str]:
+        return texts
+
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        return pl.DataFrame([self.readout(*t.split()) for t in batch])
 
     def readout(self, cls: str, share: str) -> dict[str, float | str]:
         return {"score": float(share), "verdict": VERDICTS[cls], "amount": float(share)}
 
 
-class Right(Oracle, Detector):
+class Right(Oracle, Detector[list[str]]):
     def meta(self) -> DetectorMeta:
         return COMMON
 
 
-class CallsHuman(Oracle, Detector):
+class CallsHuman(Oracle, Detector[list[str]]):
     def meta(self) -> DetectorMeta:
         return COMMON.model_copy(update={"variant": "human", "mixed": False})
 
@@ -43,7 +46,7 @@ class CallsHuman(Oracle, Detector):
         return {"score": 0.0, "verdict": "human", "amount": 0.0}
 
 
-class CallsAi(Oracle, Detector):
+class CallsAi(Oracle, Detector[list[str]]):
     def meta(self) -> DetectorMeta:
         return COMMON.model_copy(update={"variant": "ai", "mixed": False})
 
@@ -51,7 +54,7 @@ class CallsAi(Oracle, Detector):
         return {"score": 1.0, "verdict": "ai", "amount": 1.0}
 
 
-class NoVerdict(Oracle, Detector):
+class NoVerdict(Oracle, Detector[list[str]]):
     """Ranks as `Right` does and ships no verdict and no amount."""
 
     def meta(self) -> DetectorMeta:

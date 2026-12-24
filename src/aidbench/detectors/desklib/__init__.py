@@ -29,6 +29,5 @@ class Desklib(Classifier):
     def load(self, device: torch.device) -> None:
         """Its card's own model class, not an `AutoModelForSequenceClassification`."""
         meta = self.meta()
-        self.device = device
         self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
         self.model = DesklibModel(meta.repo, meta.revision).to(device).eval()

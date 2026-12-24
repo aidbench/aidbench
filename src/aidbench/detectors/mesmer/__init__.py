@@ -14,6 +14,7 @@ from abc import abstractmethod
 
 import polars as pl
 import torch
+from torch.nn.utils.rnn import pad_sequence
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 from aidbench.detector import Detector, DetectorMeta
@@ -28,7 +29,7 @@ class MesmerMeta(DetectorMeta, frozen=True):
     max_length: int  # tokens with EOS; longer texts are truncated
 
 
-class Mesmer(Detector):
+class Mesmer(Detector[tuple[torch.Tensor, torch.Tensor]]):
     @abstractmethod
     def meta(self) -> MesmerMeta: ...
 
@@ -43,22 +44,21 @@ class Mesmer(Detector):
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             meta.repo, revision=meta.revision
         )
-        self.device = device
         self.model = MesmerModel.load(meta.repo, meta.revision, meta.int8, device)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        """A text that cleaning empties is EOS alone, as its `predict` reads it."""
+    def prepare(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor]:
+        """The padded ids and their lengths; a text that cleaning empties is EOS alone."""
         meta = self.meta()
         enc = self.tokenizer(
-            [normalize_text(t) for t in rows["text"]], add_special_tokens=False, verbose=False
+            [normalize_text(t) for t in texts], add_special_tokens=False, verbose=False
         )
-        ids = [[*row[: meta.max_length - 1], self.eos] for row in enc["input_ids"]]
+        ids = [torch.tensor([*row[: meta.max_length - 1], self.eos]) for row in enc["input_ids"]]
         lengths = torch.tensor([len(row) for row in ids])
-        batch = torch.full((len(ids), int(lengths.max())), self.pad)
-        for j, row in enumerate(ids):
-            batch[j, : len(row)] = torch.tensor(row, dtype=torch.long)
+        return pad_sequence(ids, batch_first=True, padding_value=self.pad), lengths
+
+    def predict(self, batch: tuple[torch.Tensor, torch.Tensor]) -> pl.DataFrame:
         with torch.inference_mode():
-            logits = self.model(batch.to(self.device), lengths.to(self.device))
+            logits = self.model(*batch)
         p = logits.softmax(-1).double().cpu().numpy()
         human, ai, edited = pl.col("human"), pl.col("ai"), pl.col("edited")
         score = ai + 0.5 * edited

@@ -19,6 +19,8 @@ from transformers import AutoConfig, AutoModel, AutoTokenizer, PreTrainedTokeniz
 from aidbench.detectors.meld.prep import canonicalize
 
 FLOOR = -30.0  # below any text's score: token margins are clamped at -30
+# the forward passes of some texts' windows, each window's text, and how many texts
+type Windows = tuple[list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]], list[int], int]
 
 
 class MeldModel(nn.Module):
@@ -68,7 +70,6 @@ class Scorer:
     ) -> None:
         self.window = window  # tokens of a window, with CLS and SEP
         self.batch = batch  # windows per forward pass
-        self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             repo, revision=revision
         )
@@ -90,8 +91,7 @@ class Scorer:
         self.model.load_state_dict(weights)
         self.model.to(device).eval()
 
-    @torch.inference_mode()
-    def score(self, texts: list[str]) -> list[float]:
+    def prepare(self, texts: list[str]) -> Windows:
         size = self.window - 2  # content tokens of a window
         windows, owners = [], []
         for j, text in enumerate(texts):
@@ -100,15 +100,18 @@ class Scorer:
             for start in range(0, len(ids), size):
                 windows.append(ids[start : start + size])
                 owners.append(j)
-        tokens: list[list[torch.Tensor]] = [[] for _ in texts]  # content token scores per text
-        for start in range(0, len(windows), self.batch):
-            chunk = windows[start : start + self.batch]
-            ids, mask, content = self.encode(chunk)
-            scores = self.model(ids, mask)
-            for owner, row, keep in zip(
-                owners[start : start + self.batch], scores, content, strict=True
-            ):
-                tokens[owner].append(row[keep])
+        step = self.batch
+        passes = [self.encode(windows[s : s + step]) for s in range(0, len(windows), step)]
+        return passes, owners, len(texts)
+
+    @torch.inference_mode()
+    def score(self, batch: Windows) -> list[float]:
+        passes, owners, texts = batch
+        tokens: list[list[torch.Tensor]] = [[] for _ in range(texts)]  # content scores per text
+        owner = iter(owners)
+        for ids, mask, content in passes:
+            for row, keep in zip(self.model(ids, mask), content, strict=True):
+                tokens[next(owner)].append(row[keep])
         out = []
         for mine in tokens:
             if not mine:
@@ -130,4 +133,4 @@ class Scorer:
             ids[r, 1 + len(window)] = self.tokenizer.sep_token_id
             mask[r, : len(window) + 2] = 1
             content[r, 1 : 1 + len(window)] = True
-        return ids.to(self.device), mask.to(self.device), content.to(self.device)
+        return ids, mask, content
