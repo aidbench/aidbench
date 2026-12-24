@@ -1,4 +1,4 @@
-"""`Right`, counting its `load` calls and the rows it scores."""
+"""`Right`, counting its `load` calls and the texts it scores."""
 
 import polars as pl
 import torch
@@ -21,6 +21,6 @@ class Counting(Right):
     def load(self, device: torch.device) -> None:
         self.loads += 1
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        self.scored += len(rows)
-        return super().predict(rows)
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        self.scored += len(batch)
+        return super().predict(batch)

@@ -11,6 +11,7 @@ text, the path of its card's numbers:
 ai at `cut` or above (its `>=`), else human. No `amount`: no code of its defines the card's AI
 share. A text with no tokens scores `EMPTY`, as in its code."""
 
+import numpy as np
 import polars as pl
 import torch
 from huggingface_hub import hf_hub_download
@@ -37,7 +38,12 @@ class SpotextMeta(DetectorMeta, frozen=True):
     cut: float  # a score at or above it says ai
 
 
-class Spotext(Detector):
+# the forward passes of the texts' windows (ids twice, mask), each window's (text, start,
+# tokens), and each text's tokens
+type Batch = tuple[list[tuple[torch.Tensor, torch.Tensor]], np.ndarray, list[int]]
+
+
+class Spotext(Detector[Batch]):
     def meta(self) -> SpotextMeta:
         return SpotextMeta(
             variant="4b",
@@ -78,22 +84,17 @@ class Spotext(Detector):
 
         self.backbone.layers[LAYER].register_forward_hook(capture)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> Batch:
         ids = [
-            self.tokenizer(t, add_special_tokens=False, verbose=False)["input_ids"]
-            for t in rows["text"]
+            self.tokenizer(t, add_special_tokens=False, verbose=False)["input_ids"] for t in texts
         ]
-        states = [
-            torch.zeros(len(r), 2, self.hidden, dtype=torch.bfloat16, device=self.device)
-            for r in ids
-        ]
-        counts = [torch.zeros(len(r), dtype=torch.int16, device=self.device) for r in ids]
         jobs = [
             (j, start, row[start:stop])
             for j, row in enumerate(ids)
             for start, stop in scoring_windows(len(row), WIN, STRIDE)
         ]
         jobs.sort(key=lambda job: len(job[2]))  # its order: a text's windows stay in order
+        passes = []
         for first in range(0, len(jobs), WINDOWS):
             batch = jobs[first : first + WINDOWS]
             width = max(len(w) for _, _, w in batch)
@@ -102,13 +103,24 @@ class Spotext(Detector):
             for k, (_, _, w) in enumerate(batch):
                 tokens[k, : 2 * len(w)] = torch.tensor(w + w, dtype=torch.long)
                 mask[k, : 2 * len(w)] = 1
+            passes.append((tokens, mask))
+        spans = np.asarray([(j, start, len(w)) for j, start, w in jobs], np.int64).reshape(-1, 3)
+        return passes, spans, [len(row) for row in ids]
+
+    def predict(self, batch: Batch) -> pl.DataFrame:
+        passes, spans, lengths = batch
+        states = [
+            torch.zeros(n, 2, self.hidden, dtype=torch.bfloat16, device=self.device)
+            for n in lengths
+        ]
+        counts = [torch.zeros(n, dtype=torch.int16, device=self.device) for n in lengths]
+        window = iter(spans.tolist())
+        for tokens, mask in passes:
             with torch.inference_mode():
-                out = self.backbone(
-                    input_ids=tokens.to(self.device), attention_mask=mask.to(self.device)
-                )
+                out = self.backbone(input_ids=tokens, attention_mask=mask)
                 sel = torch.stack([self.captured[0], out.last_hidden_state], dim=2)
-                for k, (j, start, w) in enumerate(batch):
-                    n = len(w)
+                for k in range(len(tokens)):
+                    j, start, n = next(window)
                     span = slice(start, start + n)
                     running_mean(states[j][span], counts[j][span], sel[k, n : 2 * n])
         score = []
@@ -120,5 +132,5 @@ class Spotext(Detector):
                 score.append(document_score(h.float(), self.w_head, self.b_head, self.probe))
         ai = pl.col("score") >= self.meta().cut
         return pl.DataFrame({"score": score}, schema={"score": pl.Float64}).with_columns(
-            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
+            verdict=self.binary(ai)
         )

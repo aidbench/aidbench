@@ -38,7 +38,7 @@ PLAIN = ~pl.col("text").str.starts_with("edited")  # the toy rows no one edited
 TASKS = ["mine", "toy", "toy-plain"]
 
 
-class Checkpoint(Detector):
+class Checkpoint(Detector[list[str]]):
     """A detector built from a run's name, with a column of its own."""
 
     def __init__(self, run: str) -> None:
@@ -57,9 +57,12 @@ class Checkpoint(Detector):
     def load(self, device: torch.device) -> None:
         self.oracle = Right()
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        self.scored += len(rows)
-        return self.oracle.predict(rows).with_columns(length=rows["text"].str.len_chars())
+    def prepare(self, texts: list[str]) -> list[str]:
+        return texts
+
+    def predict(self, batch: list[str]) -> pl.DataFrame:
+        self.scored += len(batch)
+        return self.oracle.predict(batch).with_columns(length=pl.Series(batch).str.len_chars())
 
 
 class Length(Metric, frozen=True):

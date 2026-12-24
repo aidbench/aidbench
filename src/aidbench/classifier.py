@@ -27,13 +27,12 @@ class ClassifierMeta(DetectorMeta, frozen=True):
     cut: float | None  # a score above it says ai; None: its authors ship no verdict
 
 
-class Classifier(Detector):
+class Classifier(Detector[dict[str, torch.Tensor]]):
     @abstractmethod
     def meta(self) -> ClassifierMeta: ...
 
     def load(self, device: torch.device) -> None:
         meta = self.meta()
-        self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             meta.repo, revision=meta.revision, subfolder=meta.subfolder or ""
         )
@@ -59,24 +58,26 @@ class Classifier(Detector):
         e = np.exp(z - z.max(axis=1, keepdims=True))
         return e[:, meta.ai_index] / e.sum(axis=1)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        meta = self.meta()
+    def prepare(self, texts: list[str]) -> dict[str, torch.Tensor]:
         enc = self.tokenizer(
-            [self.clean(text) for text in rows["text"]],
+            [self.clean(text) for text in texts],
             truncation=True,
-            max_length=meta.max_length,
+            max_length=self.meta().max_length,
             padding=True,
             return_tensors="pt",
-        ).to(self.device)
+        )
+        return dict(enc)
+
+    def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
+        meta = self.meta()
         autocast = torch.autocast(
-            self.device.type,
+            batch["input_ids"].device.type,
             dtype=getattr(torch, meta.autocast or meta.dtype),
             enabled=meta.autocast is not None,
         )
         with torch.inference_mode(), autocast:
-            logits = self.model(**enc).logits.float().cpu().numpy()
+            logits = self.model(**batch).logits.float().cpu().numpy()
         out = pl.DataFrame({"score": self.score(logits)})
         if meta.cut is None:
             return out
-        ai = pl.col("score") > meta.cut
-        return out.with_columns(verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human")))
+        return out.with_columns(verdict=self.binary(pl.col("score") > meta.cut))

@@ -42,7 +42,7 @@ class AnagramMeta(DetectorMeta, frozen=True):
     window_batch: int  # windows per forward pass
 
 
-class Anagram(Detector):
+class Anagram(Detector[tuple[dict[str, np.ndarray], int]]):
     @abstractmethod
     def meta(self) -> AnagramMeta: ...
 
@@ -64,9 +64,9 @@ class Anagram(Detector):
             views = []
         return [view.text for view, _ in views] or [self.inference.normalize(text)]
 
-    def encode(self, texts: list[str]) -> dict[str, np.ndarray]:
+    def prepare(self, texts: list[str]) -> tuple[dict[str, np.ndarray], int]:
         """Every passage's ids in one row; per passage its text's row and token bounds; per token
-        its sentence, and the characters and non-space characters it labels."""
+        its sentence, and the characters and non-space characters it labels; the count of texts."""
         meta = self.meta()
         ids, passages, sentence, owned, solid = [], [], [], [], []
         start = 0
@@ -98,13 +98,14 @@ class Anagram(Detector):
                 passages.append((row, start, start + n))
                 start += n
         empty = np.zeros(0, np.int64)
-        return {
+        enc = {
             "ids": np.concatenate([empty, *ids]),
             "passages": np.asarray(passages, np.int64).reshape(-1, 3),
             "sentence": np.concatenate([empty, *sentence]),
             "owned": np.concatenate([empty, *owned]),
             "solid": np.concatenate([empty, *solid]),
         }
+        return enc, len(texts)
 
     @torch.inference_mode()
     def features(self, ids: np.ndarray, passages: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -142,15 +143,15 @@ class Anagram(Detector):
         c = np.maximum(count, 1)[:, None]
         return np.concatenate([tok / c, seg / c], 1), mix / np.maximum(mix_weight, 1e-6)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def predict(self, batch: tuple[dict[str, np.ndarray], int]) -> pl.DataFrame:
         inference, crf = self.inference, self.runtime.crf
-        enc = self.encode(rows["text"].to_list())
+        enc, texts = batch
         passages, sentence, owned, solid = (
             enc[k] for k in ("passages", "sentence", "owned", "solid")
         )
         x, mixed = self.features(enc["ids"], passages)
-        counts = np.zeros((len(rows), 3), np.int64)  # characters labelled human, assisted, ai
-        posterior, chars = np.zeros(len(rows)), np.zeros(len(rows))  # over non-space characters
+        counts = np.zeros((texts, 3), np.int64)  # characters labelled human, assisted, ai
+        posterior, chars = np.zeros(texts), np.zeros(texts)  # over non-space characters
         for row, a, b in passages:
             unary = inference._unary(x[a:b], crf)
             path, marginals = inference.decode(unary, mixed[a:b], crf["lambda"], crf["gamma"])
@@ -162,7 +163,7 @@ class Anagram(Detector):
             chars[row] += solid[a:b].sum()
         total = counts.sum(1)
         seen = total > 0
-        score, amount = np.full(len(rows), EMPTY), np.full(len(rows), EMPTY)
+        score, amount = np.full(texts, EMPTY), np.full(texts, EMPTY)
         score[seen] = posterior[seen] / np.maximum(chars[seen], 1)
         amount[seen] = (counts[seen, 2] + 0.5 * counts[seen, 1]) / total[seen]
         verdict = [

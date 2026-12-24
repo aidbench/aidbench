@@ -205,6 +205,10 @@ def run(
     rescore: Annotated[
         bool, typer.Option("--rescore", help="score even the splits that are current")
     ] = False,
+    workers: Annotated[
+        int,
+        typer.Option(metavar="N", help="processes per GPU that prepare batches ahead; 0 for none"),
+    ] = 8,
 ) -> None:
     """Score tasks with a detector.
 
@@ -217,7 +221,7 @@ def run(
     detectors = Detector.find(detector, variant)
     try:
         for found in detectors:
-            readouts += Runner(found, catalog, results, rescore, state).run(task)
+            readouts += Runner(found, catalog, results, rescore, state, workers).run(task)
     finally:
         state.destroy_process_group()
     if not state.is_main_process:

@@ -31,7 +31,7 @@ class AiDetectorMeta(DetectorMeta, frozen=True):
     max_length: int  # original tokens; longer texts are truncated
 
 
-class AiDetector(Detector):
+class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
     def meta(self) -> AiDetectorMeta:
         return AiDetectorMeta(
             variant="0.8b",
@@ -51,15 +51,14 @@ class AiDetector(Detector):
 
     def load(self, device: torch.device) -> None:
         meta = self.meta()
-        self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             meta.tokenizer, revision=meta.tokenizer_revision
         )
         self.model = Ginger.load(meta.repo, meta.revision, device)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """The padded ids of each text's copies, its tokens' characters and its length."""
         meta = self.meta()
-        texts = rows["text"].to_list()
         enc = self.tokenizer(
             texts,
             add_special_tokens=False,
@@ -79,24 +78,27 @@ class AiDetector(Detector):
             batch[j, : len(row) * meta.copies] = torch.tensor(row * meta.copies)
             spans = spans[: len(row)]
             chars[j, : len(row)] = torch.tensor([end - b for b, end in spans], dtype=torch.float)
+        return batch, chars, lengths
+
+    def predict(self, batch: tuple[torch.Tensor, torch.Tensor, torch.Tensor]) -> pl.DataFrame:
+        meta = self.meta()
+        ids, chars, lengths = batch
         score, ai = np.full(len(ids), EMPTY), np.full(len(ids), EMPTY)
         real = torch.nonzero(lengths > 0).squeeze(1)
-        step = max(POSITIONS // (longest * meta.copies), 1)  # the rows are of similar length
+        step = max(POSITIONS // ids.shape[1], 1)  # the rows are of similar length
         for part in real.split(step):
-            n = lengths[part].to(self.device)
+            n = lengths[part]
             tokens = int(n.max())
             with torch.inference_mode():
-                logits = self.model(
-                    batch[part, : tokens * meta.copies].to(self.device), n, meta.copies
-                )
-            seen = torch.arange(tokens, device=self.device) < n[:, None]
+                logits = self.model(ids[part, : tokens * meta.copies], n, meta.copies)
+            seen = torch.arange(tokens, device=n.device) < n[:, None]
             human = logits.softmax(-1)[..., HUMAN].double()
-            score[part.numpy()] = (1 - (human * seen).sum(1) / n).cpu().numpy()
-            weight = chars[part, :tokens].to(self.device).double() * seen
+            rows = part.cpu().numpy()
+            score[rows] = (1 - (human * seen).sum(1) / n).cpu().numpy()
+            weight = chars[part, :tokens].double() * seen
             labels = F.one_hot(logits.argmax(-1), 3).double()
             share = (labels * weight[..., None]).sum(1) / weight.sum(1, keepdim=True)
-            ai[part.numpy()] = (1 - share[:, HUMAN]).cpu().numpy()
-        says_ai = pl.col("amount") >= meta.cut
+            ai[rows] = (1 - share[:, HUMAN]).cpu().numpy()
         return pl.DataFrame({"score": score, "amount": ai}).with_columns(
-            verdict=pl.when(says_ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
+            verdict=self.binary(pl.col("amount") >= meta.cut)
         )

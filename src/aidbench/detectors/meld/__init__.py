@@ -5,7 +5,7 @@ import polars as pl
 import torch
 
 from aidbench.detector import Detector, DetectorMeta
-from aidbench.detectors.meld.model import Scorer
+from aidbench.detectors.meld.model import Scorer, Windows
 
 
 class MeldMeta(DetectorMeta, frozen=True):
@@ -14,7 +14,7 @@ class MeldMeta(DetectorMeta, frozen=True):
     max_length: int  # tokens of a window with CLS and SEP; windows do not overlap
 
 
-class Meld(Detector):
+class Meld(Detector[Windows]):
     def meta(self) -> MeldMeta:
         return MeldMeta(
             variant="v9.1",
@@ -32,8 +32,11 @@ class Meld(Detector):
         meta = self.meta()
         self.scorer = Scorer(meta.repo, meta.revision, meta.max_length, meta.batch_size, device)
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> Windows:
+        return self.scorer.prepare(texts)
+
+    def predict(self, batch: Windows) -> pl.DataFrame:
         ai = pl.col("score") > self.scorer.cut
-        return pl.DataFrame({"score": self.scorer.score(rows["text"].to_list())}).with_columns(
-            verdict=pl.when(ai).then(pl.lit("ai")).otherwise(pl.lit("human"))
+        return pl.DataFrame({"score": self.scorer.score(batch)}).with_columns(
+            verdict=self.binary(ai)
         )

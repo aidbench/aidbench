@@ -28,7 +28,11 @@ class OpenPangramMeta(DetectorMeta, frozen=True):
     max_length: int  # tokens of one copy; longer texts are truncated
 
 
-class OpenPangram(Detector):
+# the texts with tokens: ids twice, mask, lengths, their rows; and the count of all texts
+type Batch = tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int]
+
+
+class OpenPangram(Detector[Batch]):
     def meta(self) -> OpenPangramMeta:
         return OpenPangramMeta(
             variant="0.8b",
@@ -44,7 +48,6 @@ class OpenPangram(Detector):
 
     def load(self, device: torch.device) -> None:
         meta = self.meta()
-        self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             meta.repo, revision=meta.revision
         )
@@ -57,35 +60,37 @@ class OpenPangram(Detector):
         bins = torch.arange(p.shape[-1], device=p.device, dtype=p.dtype)
         return ((p @ bins) / (p.shape[-1] - 1)).cpu().numpy()
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
+    def prepare(self, texts: list[str]) -> Batch:
         meta = self.meta()
         enc = self.tokenizer(
-            rows["text"].to_list(),
-            add_special_tokens=False,
-            return_offsets_mapping=True,
-            verbose=False,
+            texts, add_special_tokens=False, return_offsets_mapping=True, verbose=False
         )
         ids = [
             [i for i, (a, b) in zip(row, spans, strict=True) if a != b][: meta.max_length]
             for row, spans in zip(enc["input_ids"], enc["offset_mapping"], strict=True)
         ]
-        degree, share = np.full(len(ids), EMPTY), np.zeros(len(ids))
         real = [j for j, row in enumerate(ids) if row]
-        if real:
-            lengths = torch.tensor([len(ids[j]) for j in real])
-            pad = self.tokenizer.eos_token_id  # masked, past both copies
-            batch = torch.full((len(real), 2 * int(lengths.max())), pad)
-            mask = torch.zeros_like(batch)
-            for r, j in enumerate(real):
-                batch[r, : 2 * len(ids[j])] = torch.tensor(ids[j] * 2, dtype=torch.long)
-                mask[r, : 2 * len(ids[j])] = 1
-            n = lengths.to(self.device)
+        lengths = [len(ids[j]) for j in real]
+        pad = self.tokenizer.eos_token_id  # masked, past both copies
+        batch = torch.full((len(real), 2 * max(lengths, default=0)), pad)
+        mask = torch.zeros_like(batch)
+        for r, j in enumerate(real):
+            batch[r, : 2 * len(ids[j])] = torch.tensor(ids[j] * 2, dtype=torch.long)
+            mask[r, : 2 * len(ids[j])] = 1
+        rows = torch.tensor(real, dtype=torch.long)
+        return batch, mask, torch.tensor(lengths, dtype=torch.long), rows, len(texts)
+
+    def predict(self, batch: Batch) -> pl.DataFrame:
+        ids, mask, n, rows, texts = batch
+        degree, share = np.full(texts, EMPTY), np.zeros(texts)
+        if len(rows):
             with torch.inference_mode():
-                score, segment, token = self.model(batch.to(self.device), mask.to(self.device), n)
-                seen = torch.arange(token.shape[1], device=self.device) < n[:, None]
+                score, segment, token = self.model(ids, mask, n)
+                seen = torch.arange(token.shape[1], device=n.device) < n[:, None]
                 is_ai = (token.argmax(-1) == AI) & seen
                 pct = (100 * is_ai.sum(1).double() / n).cpu().numpy()
             seg, sco = self.expectation(segment), self.expectation(score)
+            real = rows.cpu().numpy()
             degree[real] = np.clip(0.6 * seg + 0.4 * sco, 0, 1)
             share[real] = pct
         human = (pl.col("score") < 0.2) & (pl.col("pct") < 10)

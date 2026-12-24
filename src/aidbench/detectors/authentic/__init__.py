@@ -43,7 +43,11 @@ class AuthenticMeta(DetectorMeta, frozen=True):
     min_words: int  # fewer words get no verdict, its `MIN_WORDS`
 
 
-class Authentic(Detector):
+# the forward passes of the texts' windows (ids, lengths), each window's text, each text's words
+type Batch = tuple[list[tuple[torch.Tensor, torch.Tensor]], list[int], list[int]]
+
+
+class Authentic(Detector[Batch]):
     def meta(self) -> AuthenticMeta:
         return AuthenticMeta(
             variant="2b",
@@ -89,7 +93,6 @@ class Authentic(Detector):
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
             meta.base, revision=meta.base_revision
         )
-        self.device = device
         self.model = AuthenticModel.load(
             meta.repo, meta.revision, meta.base, meta.base_revision, 2.0, device
         )
@@ -113,8 +116,7 @@ class Authentic(Detector):
             return "ai" if round(involvement, 4) >= MIXED_INVOLVEMENT else "mixed"
         return "human"
 
-    def predict(self, rows: pl.DataFrame) -> pl.DataFrame:
-        texts = rows["text"].to_list()
+    def prepare(self, texts: list[str]) -> Batch:
         enc = self.tokenizer(
             [canonical3(t) for t in texts], add_special_tokens=False, verbose=False
         )
@@ -125,27 +127,35 @@ class Authentic(Detector):
             for s, e in self.windows(len(ids))
         ]
         parts.sort(key=lambda part: part[2] - part[1])  # its order: similar lengths per batch
-        p_ai, inv = np.full(len(texts), -np.inf), np.zeros(len(texts))
-        count = np.zeros(len(texts))
+        passes = []
         for first in range(0, len(parts), WINDOWS):
             batch = parts[first : first + WINDOWS]
             n = torch.tensor([e - s for _, s, e in batch])
             x = torch.zeros(len(batch), int(n.max()), dtype=torch.long)  # its padding: id 0
             for r, (j, s, e) in enumerate(batch):
                 x[r, : e - s] = torch.tensor(enc["input_ids"][j][s:e], dtype=torch.long)
+            passes.append((x, n))
+        return passes, [j for j, _, _ in parts], [len(t.split()) for t in texts]
+
+    def predict(self, batch: Batch) -> pl.DataFrame:
+        passes, owners, words = batch
+        p_ai, inv = np.full(len(words), -np.inf), np.zeros(len(words))
+        count = np.zeros(len(words))
+        owner = iter(owners)
+        for x, n in passes:
             with torch.inference_mode():
-                doc = self.model(x.to(self.device), n.to(self.device))
-            prob = torch.sigmoid(doc).cpu().numpy().astype(np.float32)
-            for r, (j, _, _) in enumerate(batch):
-                p_ai[j] = max(p_ai[j], prob[r, 0])
-                inv[j] += prob[r, 1]
+                doc = self.model(x, n)
+            for p, involvement in torch.sigmoid(doc).cpu().numpy().astype(np.float32):
+                j = next(owner)
+                p_ai[j] = max(p_ai[j], p)
+                inv[j] += involvement
                 count[j] += 1
         seen = count > 0
         p_ai[~seen] = EMPTY
         inv = np.where(seen, inv / np.maximum(count, 1), EMPTY)
         verdict = [
-            self.verdict(float(p), float(i), len(t.split())) if s else None
-            for p, i, t, s in zip(p_ai, inv, texts, seen, strict=True)
+            self.verdict(float(p), float(i), w) if s else None
+            for p, i, w, s in zip(p_ai, inv, words, seen, strict=True)
         ]
         return pl.DataFrame(
             {"score": p_ai, "verdict": verdict, "amount": inv},
