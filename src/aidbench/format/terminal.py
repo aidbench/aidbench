@@ -27,6 +27,9 @@ class Terminal(Formatter):
                 grid.add_row(*[self.text(cell) for cell in row])
             if table.title:
                 self.console.print(Text(table.title, style="bold"))
-            self.console.print(grid)
+            # as wide as its cells need, even past the console: a narrow one wraps, cuts nothing
+            wide = self.console.options.update(max_width=10_000)
+            grid.width = self.console.measure(grid, options=wide).maximum
+            self.console.print(grid, crop=False)
             if table.note:
                 self.console.print(Text(table.note), end="\n\n")

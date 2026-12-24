@@ -83,7 +83,7 @@ def test_readouts_of_other_data_are_skipped(
 
 def test_both_formats_render(catalog: Catalog, results: pl.DataFrame) -> None:
     report = Report(catalog)
-    console = Console(file=io.StringIO(), width=200)
+    console = Console(file=io.StringIO())
     Terminal(console).write(report.tables(results))
     assert isinstance(console.file, io.StringIO)
     for text in [console.file.getvalue(), markdown(report, results)]:
