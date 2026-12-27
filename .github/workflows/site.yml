@@ -1,0 +1,75 @@
+name: Site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [site/**, .github/workflows/site.yml]  # builds the pages, publishes nothing
+  workflow_dispatch:  # after an upload to aidbench/results, which triggers nothing here
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # a pull request of a fork has no token for the gated eval sets
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read  # where the site is served: its origin and base path
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0  # history and tags: a page prints the version, which comes from the tag
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          save-cache: false  # reads the test job's cache: its own would replace it with less
+      - run: uv sync --locked --no-dev  # a base install, without the detectors extra
+      - run: uv run --no-sync aidb site
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # editlens and maabench are gated: built with it
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        working-directory: site
+      - run: npm run check
+        working-directory: site
+      - id: pages
+        if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@v6.0.0
+      - run: npm run build
+        working-directory: site
+        env:  # empty in a pull request: the pages are built for the root of a host
+          SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
+          SITE_BASE: ${{ steps.pages.outputs.base_path }}
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: site/dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write  # the deployment proves it comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1
