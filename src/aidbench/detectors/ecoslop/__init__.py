@@ -5,7 +5,6 @@ import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 from aidbench.detector import Detector, DetectorMeta
-from aidbench.detectors.ecoslop.model import EcoslopModel
 
 
 class EcoslopMeta(DetectorMeta, frozen=True):
@@ -33,6 +32,8 @@ class Ecoslop(Detector[tuple[torch.Tensor, torch.Tensor]]):
         )
 
     def load(self, device: torch.device) -> None:
+        from aidbench.detectors.ecoslop.model import EcoslopModel  # it imports peft
+
         meta = self.meta()
         cfg = EcoslopModel.config(meta.repo, meta.revision, "meta.json")
         if (cfg["base_model"], cfg["max_len"]) != (meta.base, meta.max_length):

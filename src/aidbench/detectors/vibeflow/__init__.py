@@ -17,7 +17,6 @@ import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 from aidbench.detector import Detector, DetectorMeta
-from aidbench.detectors.vibeflow.model import BACKBONE, VibeflowModel
 from aidbench.detectors.vibeflow.prep import clean
 
 SHAPE = 64  # padded lengths are a multiple of it, its `fixed_inference_shapes`
@@ -44,6 +43,8 @@ class Vibeflow(Detector[tuple[torch.Tensor, torch.Tensor, np.ndarray]]):
         )
 
     def load(self, device: torch.device) -> None:
+        from aidbench.detectors.vibeflow.model import BACKBONE, VibeflowModel  # it imports peft
+
         meta = self.meta()
         cfg = VibeflowModel.config(meta.repo, meta.revision, "pytorch/config.json")
         if cfg["max_len"] != meta.max_length:

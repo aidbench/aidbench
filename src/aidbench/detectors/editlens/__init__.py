@@ -4,11 +4,9 @@ score and the amount. The authors ship no verdict."""
 
 import re
 
-import emoji
 import numpy as np
 import polars as pl
 import torch
-from peft import PeftModel
 from torch import nn
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
 
@@ -20,6 +18,8 @@ BUCKETS = 4  # of both heads: 0 is human, the last one AI
 
 class EditLens(Classifier):
     def clean(self, text: str) -> str:
+        import emoji  # here, not in `load`: the two variants load apart
+
         text = emoji.demojize(text)
         if "</think>" in text:
             text = text.split("</think>")[1].strip()
@@ -100,6 +100,8 @@ class EditLensLlama(EditLens):
         )
 
     def load(self, device: torch.device) -> None:
+        from peft import PeftModel
+
         meta = self.meta()
         self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
         self.tokenizer.padding_side = "left"  # the head reads the last token

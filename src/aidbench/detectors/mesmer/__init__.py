@@ -19,7 +19,6 @@ from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 from aidbench.detector import Detector, DetectorMeta
 from aidbench.detectors.mesmer.model import MesmerModel
-from aidbench.detectors.mesmer.prep import normalize_text
 
 
 class MesmerMeta(DetectorMeta, frozen=True):
@@ -34,6 +33,9 @@ class Mesmer(Detector[tuple[torch.Tensor, torch.Tensor]]):
     def meta(self) -> MesmerMeta: ...
 
     def load(self, device: torch.device) -> None:
+        from aidbench.detectors.mesmer.prep import normalize_text  # it imports emoji
+
+        self.normalize = normalize_text
         meta = self.meta()
         cfg = MesmerModel.config(meta.repo, meta.revision, "config.json")
         if meta.max_length != cfg["detector"]["max_len"]:
@@ -50,7 +52,7 @@ class Mesmer(Detector[tuple[torch.Tensor, torch.Tensor]]):
         """The padded ids and their lengths; a text that cleaning empties is EOS alone."""
         meta = self.meta()
         enc = self.tokenizer(
-            [normalize_text(t) for t in texts], add_special_tokens=False, verbose=False
+            [self.normalize(t) for t in texts], add_special_tokens=False, verbose=False
         )
         ids = [torch.tensor([*row[: meta.max_length - 1], self.eos]) for row in enc["input_ids"]]
         lengths = torch.tensor([len(row) for row in ids])

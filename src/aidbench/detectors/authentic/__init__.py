@@ -25,7 +25,6 @@ from huggingface_hub import hf_hub_download
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 from aidbench.detector import Detector, DetectorMeta
-from aidbench.detectors.authentic.model import AuthenticModel
 from aidbench.detectors.authentic.prep import canonical3
 
 WINDOWS = 16  # windows per forward pass, its `predict_windowed` batch
@@ -66,6 +65,8 @@ class Authentic(Detector[Batch]):
         )
 
     def load(self, device: torch.device) -> None:
+        from aidbench.detectors.authentic.model import AuthenticModel  # it imports peft
+
         meta = self.meta()
         cfg = json.loads(
             open(hf_hub_download(meta.repo, "config.json", revision=meta.revision)).read()
