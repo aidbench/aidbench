@@ -13,6 +13,7 @@ from aidbench.report import Report
 from aidbench.results import Readouts, Stamp
 from aidbench.runner import Runner
 from aidbench.schema import Schema
+from aidbench.site import Site
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.table import Table
 from aidbench.task import Task
@@ -31,6 +32,7 @@ __all__ = [
     "Report",
     "Runner",
     "Schema",
+    "Site",
     "Snapshot",
     "Source",
     "SourceMeta",

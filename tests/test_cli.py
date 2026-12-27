@@ -110,6 +110,12 @@ def test_leaderboard_in_a_terminal(results: Path) -> None:
         assert name in result.output
 
 
+def test_site(results: Path, tmp_path: Path) -> None:
+    result = CliRunner().invoke(app, ["site", str(results), *SOURCES, "--out", str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "site.json").is_file()
+
+
 def test_report_out(results: Path, tmp_path: Path) -> None:
     args = ["report", str(results / ORACLE), *SOURCES, "--out", str(tmp_path)]
     result = CliRunner().invoke(app, args)
