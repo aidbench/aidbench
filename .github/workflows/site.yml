@@ -5,9 +5,7 @@ on:
     branches: [main]
   pull_request:
     paths: [site/**, .github/workflows/site.yml]  # builds the pages, publishes nothing
-  schedule:
-    - cron: "17 5 * * *"  # the results of aidbench/results land without a push here
-  workflow_dispatch:
+  workflow_dispatch:  # after an upload to aidbench/results, which triggers nothing here
 
 permissions:
   contents: read

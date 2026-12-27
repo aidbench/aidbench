@@ -179,10 +179,10 @@ The JSON holds each cell as `aidb` prints it, so a page shows the digits of the 
 as a percentage, `0.840` as `84.0%`, by moving its point. The leaderboard tints a cell by its
 rank in its column, blue for the better half and red for the worse.
 
-The `Site` workflow publishes the pages to GitHub Pages: on a push to main, and once a day, as
-`aidbench/results` changes without a push here. A report needs the rows of every eval set, and
-editlens and maabench are gated, so the workflow builds them with the `HF_TOKEN` secret, the
-token of an account with access to both.
+The `Site` workflow publishes the pages to GitHub Pages on a push to main. An upload to
+`aidbench/results` triggers nothing here: run it by hand after one, `gh workflow run site.yml`.
+A report needs the rows of every eval set, and editlens and maabench are gated, so the workflow
+builds them with the `HF_TOKEN` secret, the token of an account with access to both.
 
 ## Your own detector
 
