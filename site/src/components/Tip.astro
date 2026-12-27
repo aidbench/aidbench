@@ -1,0 +1,14 @@
+---
+/* A title that explains itself on hover or focus; its dashed underline says it does. */
+interface Props {
+  /** of the explanation: one per page */
+  id: string;
+  about: string;
+}
+
+const { id, about } = Astro.props;
+---
+
+<span class="tip" tabindex="0" aria-describedby={id}
+  ><slot /><span class="bubble" role="tooltip" id={id}>{about}</span></span
+>
