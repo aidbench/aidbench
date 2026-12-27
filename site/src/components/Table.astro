@@ -1,0 +1,63 @@
+---
+/* A table in a card: the first column names the rows, the others are numbers. As the
+   terminal does, a column's name takes a line per word. */
+import type { Sheet } from '../lib/data';
+
+interface Props {
+  sheet: Sheet;
+  /** a link per row, on its name */
+  hrefs?: string[];
+}
+
+const { sheet, hrefs } = Astro.props;
+const [corner, ...names] = sheet.columns;
+---
+
+<div class="card table-card">
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{corner}</th>
+          {
+            names.map((name) => (
+              <th scope="col">
+                {name.split(' ').map((word, i) => (
+                  <>
+                    {i > 0 && <br />}
+                    {word}
+                  </>
+                ))}
+              </th>
+            ))
+          }
+        </tr>
+      </thead>
+      <tbody>
+        {
+          sheet.rows.map(([name, ...cells], i) => (
+            <tr>
+              <th scope="row">{hrefs ? <a href={hrefs[i]}>{name}</a> : name}</th>
+              {cells.map((cell) => (
+                <td>{cell}</td>
+              ))}
+            </tr>
+          ))
+        }
+      </tbody>
+      {
+        sheet.footer.length > 0 && (
+          <tfoot>
+            <tr>
+              <th scope="row">{sheet.footer[0]}</th>
+              {sheet.footer.slice(1).map((cell) => (
+                <td>{cell}</td>
+              ))}
+            </tr>
+          </tfoot>
+        )
+      }
+    </table>
+  </div>
+</div>
+{sheet.note && <p class="note">{sheet.note}</p>}

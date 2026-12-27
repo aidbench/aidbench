@@ -1,0 +1,15 @@
+---
+/* The leaderboard as `aidb leaderboard` prints it, each row linked to its variant's page. */
+import Layout from '../layouts/Layout.astro';
+import Table from '../components/Table.astro';
+import { pageHref, site } from '../lib/data';
+---
+
+<Layout>
+  <h1>AI text detectors</h1>
+  <p class="lead">
+    Ranked by tpr@1%fpr: the share of AI text caught at 1% false positives, a mean over the eval
+    sets.
+  </p>
+  <Table sheet={site.leaderboard} hrefs={site.variants.map(pageHref)} />
+</Layout>

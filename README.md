@@ -161,6 +161,22 @@ hf upload aidbench/results results/slopscore slopscore --repo-type dataset
 and add the run's config (`<detector>-<variant>`) and split (the source) to the `aidbench/results`
 card.
 
+## Website
+
+`aidb site` writes the leaderboard and each variant's report to `site/src/data/site.json`, from
+`aidbench/results` or a local results folder, as `aidb leaderboard` reads them. The Astro project
+in `site/` renders it as static pages without scripts: the leaderboard, and a page per variant
+at `detector/<detector>/<variant>/`.
+
+```
+aidb site                       # site/src/data/site.json
+npm --prefix site install       # once
+npm --prefix site run build     # site/dist
+npm --prefix site run preview   # http://localhost:4321
+```
+
+The JSON holds each cell as `aidb` prints it, so a page shows the digits of the terminal.
+
 ## Your own detector
 
 A module with one `Detector` class per variant:

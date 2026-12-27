@@ -1,4 +1,4 @@
-"""aidb: list, build, run, report and leaderboard."""
+"""aidb: list, build, run, report, leaderboard and site."""
 
 import json
 import logging
@@ -28,8 +28,10 @@ from aidbench.report import Report
 from aidbench.results import RESULTS_REPO, Readouts
 from aidbench.runner import Runner
 from aidbench.schema import Schema
+from aidbench.site import Site
 
 RESULTS = Path("results")  # a local cache of runs; the official results are in RESULTS_REPO
+SITE = Path("site/src/data")  # where the Astro project in site/ reads its data
 DATA_REPO = "aidbench/data"  # where the bundled sources publish their snapshots
 app = typer.Typer(
     no_args_is_help=True,
@@ -46,6 +48,14 @@ Sources = Annotated[
 Format = Annotated[
     Literal["ascii", "markdown"],
     typer.Option("--format", metavar="FORMAT", help="ascii for a terminal, markdown for a PR"),
+]
+Folder = Annotated[
+    Path | None,
+    typer.Argument(metavar="[DIR]", help=f"a results folder; {RESULTS_REPO} when left out"),
+]
+Revision = Annotated[
+    str | None,
+    typer.Option(metavar="SHA", help=f"the commit of {RESULTS_REPO}; the latest when left out"),
 ]
 
 
@@ -99,6 +109,21 @@ def evaluated(reporter: Report, readouts: list[Readouts]) -> pl.DataFrame:
     if results.is_empty():
         raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
     return results
+
+
+def fetched(folder: Path | None, revision: str | None) -> tuple[list[Readouts], str]:
+    """The readouts of a results folder, or of `RESULTS_REPO` at a revision when none is given,
+    and where they are from: `<repo>@<sha>`, empty for a folder."""
+    if folder and revision:
+        raise AidbError(f"--revision is a commit of {RESULTS_REPO}, not of a local folder")
+    origin = ""
+    if folder is None:
+        folder, sha = Readouts.fetch(revision)
+        origin = f"{RESULTS_REPO}@{sha[:7]}"
+    readouts = Readouts.scan(folder)
+    if not readouts:
+        raise AidbError(f"{folder} has no readouts")
+    return readouts, origin
 
 
 def formatter(format: str) -> Formatter:
@@ -271,14 +296,8 @@ def report(
 
 @app.command()
 def leaderboard(
-    folder: Annotated[
-        Path | None,
-        typer.Argument(metavar="[DIR]", help=f"a results folder; {RESULTS_REPO} when left out"),
-    ] = None,
-    revision: Annotated[
-        str | None,
-        typer.Option(metavar="SHA", help=f"the commit of {RESULTS_REPO}; the latest when left out"),
-    ] = None,
+    folder: Folder = None,
+    revision: Revision = None,
     sources: Sources = None,
     format: Format = "ascii",
     out: Annotated[
@@ -289,19 +308,28 @@ def leaderboard(
 
     A row per detector variant, sorted by its tpr@1%fpr. A column is the mean over the eval sets
     that report it, and a dash for a variant that lacks one of them."""
-    if folder and revision:
-        raise AidbError(f"--revision is a commit of {RESULTS_REPO}, not of a local folder")
-    origin = None
-    if folder is None:
-        folder, sha = Readouts.fetch(revision)
-        origin = f"results: {RESULTS_REPO}@{sha[:7]}"
-    readouts = Readouts.scan(folder)
-    if not readouts:
-        raise AidbError(f"{folder} has no readouts")
+    readouts, origin = fetched(folder, revision)
     board = Leaderboard(evaluated(Report(catalog_of(sources)), readouts))
     formatter(format).write([board.table()])
-    if origin is not None:
-        typer.echo(origin)
+    if origin:
+        typer.echo(f"results: {origin}")
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
         (out / "leaderboard.json").write_text(json.dumps(board.frame.to_dicts(), indent=1) + "\n")
+
+
+@app.command()
+def site(
+    folder: Folder = None,
+    revision: Revision = None,
+    sources: Sources = None,
+    out: Annotated[Path, typer.Option(metavar="DIR", help="writes DIR/site.json")] = SITE,
+) -> None:
+    """Write the data of the website.
+
+    The leaderboard and each variant's report in one JSON file: the Astro project in site/
+    builds its pages from it."""
+    readouts, origin = fetched(folder, revision)
+    reporter = Report(catalog_of(sources))
+    path = Site.of(reporter, evaluated(reporter, readouts), readouts, origin).save(out)
+    typer.echo(f"wrote {path}; the pages: npm --prefix site run build")

@@ -1,0 +1,43 @@
+---
+/* A detector variant: where its weights are, then the tables of `aidb report`. */
+import Layout from '../../../layouts/Layout.astro';
+import Table from '../../../components/Table.astro';
+import { site, type Page } from '../../../lib/data';
+import { facts } from '../../../lib/facts';
+
+export function getStaticPaths() {
+  return site.variants.map((page) => ({
+    params: { name: page.detector, variant: page.variant },
+    props: { page },
+  }));
+}
+
+interface Props {
+  page: Page;
+}
+
+const { page } = Astro.props;
+const name = `${page.detector} ${page.variant}`;
+---
+
+<Layout title={name}>
+  <h1 class="mono">{name}</h1>
+  <dl class="facts">
+    {
+      facts(page.meta).map((fact) => (
+        <div>
+          <dt>{fact.name}</dt>
+          <dd>{fact.href ? <a href={fact.href}>{fact.text}</a> : fact.text}</dd>
+        </div>
+      ))
+    }
+  </dl>
+  {
+    page.tables.map((sheet) => (
+      <section class="column">
+        <h2>{sheet.title}</h2>
+        <Table sheet={sheet} />
+      </section>
+    ))
+  }
+</Layout>
