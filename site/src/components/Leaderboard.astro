@@ -1,0 +1,174 @@
+---
+/* The leaderboard: a row per detector variant in its place, a metric's cell tinted by its rank
+   in its column. The first metric is the one that ranks the board. */
+import Cell from './Cell.astro';
+import Tip from './Tip.astro';
+import { COLUMNS, ERROR, GROUPS, standings, type Shown } from '../lib/board';
+import { NONE, shown } from '../lib/cells';
+import type { Sheet } from '../lib/data';
+
+interface Props {
+  sheet: Sheet;
+  /** a link per row, on its name */
+  hrefs: string[];
+}
+
+interface Column {
+  name: string;
+  at: number; // where its cell is in a row
+  how?: Shown;
+  error?: number; // where its ± is in a row
+  standings: (number | null)[]; // of its cells, a row each
+  gap: boolean; // it stands apart from the column before it
+}
+
+/** A cell of the header: the title of a group of columns, or of one. */
+interface Head {
+  group?: string;
+  column: Column; // the group's first, or the one
+  span: number;
+}
+
+const { sheet, hrefs } = Astro.props;
+
+const columns: Column[] = [];
+sheet.columns.slice(1).forEach((name, i) => {
+  const at = i + 1;
+  const before = columns.at(-1);
+  if (name === ERROR && before) {
+    before.error = at;
+    return;
+  }
+  const how: Shown | undefined = COLUMNS[name];
+  const cells = sheet.rows.map((row) => row[at]);
+  columns.push({ name, at, how, standings: how ? standings(cells, how.lower) : [], gap: false });
+});
+
+// the header's first row: a title over each run of columns of one group, the others alone
+const top: Head[] = [];
+for (const column of columns) {
+  const group = column.how?.group;
+  const before = top.at(-1);
+  if (group && before?.group === group) before.span += 1;
+  else top.push({ group, column, span: 1 });
+}
+top.forEach((head, i) => {
+  head.column.gap = i === 0 || Boolean(head.group) || Boolean(top[i - 1].group);
+});
+// its second row: the columns of the groups
+const grouped = columns.filter((column) => column.how?.group);
+const bottom: Head[] = grouped.map((column) => ({ column, span: 1 }));
+
+const ranking = columns[0]?.how?.label ?? columns[0]?.name;
+const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings the legend shows
+---
+
+<div class="scroll">
+  <table>
+    <thead>
+      {
+        [top, bottom].map((heads, row) => (
+          <tr>
+            {row === 0 && (
+              <>
+                <th class="rank" rowspan="2" scope="col">
+                  <Tip id="about-place" about={`Its place by ${ranking}.`}>#</Tip>
+                </th>
+                <th class="name" rowspan="2" scope="col">
+                  {sheet.columns[0]}
+                </th>
+              </>
+            )}
+            {heads.map(({ group, column, span }) =>
+              group ? (
+                <th class:list={['group', column.gap && 'gap']} colspan={span} scope="colgroup">
+                  <Tip id={`about-group-${column.at}`} about={GROUPS[group]}>{group}</Tip>
+                </th>
+              ) : (
+                <th
+                  class:list={[column.gap && 'gap', column === columns[0] && 'sorted']}
+                  rowspan={row === 0 ? 2 : undefined}
+                  scope="col"
+                >
+                  {column.how ? (
+                    <>
+                      <Tip id={`about-${column.at}`} about={column.how.about}>{column.how.label}</Tip>
+                      <span class="way">{column.how.lower ? '↓' : '↑'}</span>
+                    </>
+                  ) : (
+                    column.name
+                  )}
+                </th>
+              ),
+            )}
+          </tr>
+        ))
+      }
+    </thead>
+    <tbody>
+      {
+        sheet.rows.map((row, i) => (
+          <tr>
+            <td class="rank">{i + 1}</td>
+            <th class="name" scope="row">
+              <a href={hrefs[i]}>{row[0]}</a>
+            </th>
+            {columns.map((column) => {
+              const text = row[column.at];
+              const standing = column.standings[i] ?? 0;
+              const error = column.error === undefined ? NONE : row[column.error];
+              return (
+                <td
+                  class:list={[
+                    column.gap && 'gap',
+                    column === columns[0] && 'main',
+                    text === NONE && 'none',
+                    standing > 0 && 'better',
+                    standing < 0 && 'worse',
+                  ]}
+                  style={standing ? `--t: ${Math.abs(standing).toFixed(3)}` : undefined}
+                >
+                  <Cell text={text} column={column.name} />
+                  {error !== NONE && <span class="err">±{shown(error, ERROR).text}</span>}
+                </td>
+              );
+            })}
+          </tr>
+        ))
+      }
+    </tbody>
+    {
+      sheet.footer.length > 0 && (
+        <tfoot>
+          <tr>
+            <td />
+            <th class="name" scope="row">
+              {sheet.footer[0]}
+            </th>
+            {columns.map((column) => (
+              <td class:list={[column.gap && 'gap']}>{sheet.footer[column.at]}</td>
+            ))}
+          </tr>
+        </tfoot>
+      )
+    }
+  </table>
+</div>
+<div class="legend">
+  <span>↑ higher is better · ↓ lower is better</span>
+  <span>
+    worst in its column
+    <span class="ramp" aria-hidden="true">
+      {
+        RAMP.map((standing) => (
+          <i
+            class:list={[standing > 0 && 'better', standing < 0 && 'worse']}
+            style={`--t: ${Math.abs(standing)}`}
+          />
+        ))
+      }
+    </span>
+    best
+  </span>
+  {sheet.note && <span>{sheet.note}</span>}
+</div>
