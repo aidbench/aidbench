@@ -5,6 +5,7 @@ import io
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -18,9 +19,11 @@ PATH = "reddit_datasets/reddit_filtered_dataset.csv"
 CITATION = """@inproceedings{qazi2024grid,
   title     = {{GPT}-generated Text Detection: Benchmark Dataset and Tensor-based Detection
                Method},
-  author    = {Qazi, Zubair and others},
+  author    = {Qazi, Zubair and Shiao, William and Papalexakis, Evangelos E.},
   booktitle = {Companion Proceedings of the ACM Web Conference 2024},
-  year      = {2024}
+  pages     = {842--846},
+  year      = {2024},
+  doi       = {10.1145/3589335.3651513}
 }"""
 
 
@@ -28,11 +31,22 @@ class Grid(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="grid",
-            description="Reddit answers and GPT-3.5 answers to the same post titles",
-            upstream=f"github.com/{REPO}",
+            title="GRiD",
+            description=(
+                "Top Reddit answers from three Q&A subreddits and short GPT-3.5 answers to the "
+                "same post titles"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
             license="none stated",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2403.07321",
+                    title="Qazi et al., WWW 2024 Companion",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

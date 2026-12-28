@@ -5,6 +5,7 @@ import ast
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -16,12 +17,19 @@ REPO = "toloka/beemo"
 REVISION = "9c014107fe9b85c4c784c1ce3a43b0b7b0a6d162"
 EDITORS = {"llama-3.1-70b_edits": "llama-3.1-70b", "gpt-4o_edits": "gpt-4o"}
 PROMPTS = ["P1", "P2", "P3"]
-CITATION = """@article{artemova2024beemo,
-  title   = {Beemo: Benchmark of Expert-edited Machine-generated Outputs},
-  author  = {Artemova, Ekaterina and Lucas, Jason and Venkatraman, Saranya and Lee, Jooyoung and
-             Tilga, Sergei and Uchendu, Adaku and Mikhailov, Vladislav},
-  journal = {arXiv preprint arXiv:2411.04032},
-  year    = {2024}
+CITATION = """@inproceedings{artemova-etal-2025-beemo,
+  title     = {Beemo: Benchmark of Expert-edited Machine-generated Outputs},
+  author    = {Artemova, Ekaterina and Lucas, Jason S and Venkatraman, Saranya and
+               Lee, Jooyoung and Tilga, Sergei and Uchendu, Adaku and Mikhailov, Vladislav},
+  booktitle = {Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the
+               Association for Computational Linguistics: Human Language Technologies
+               (Volume 1: Long Papers)},
+  year      = {2025},
+  address   = {Albuquerque, New Mexico},
+  publisher = {Association for Computational Linguistics},
+  url       = {https://aclanthology.org/2025.naacl-long.357/},
+  doi       = {10.18653/v1/2025.naacl-long.357},
+  pages     = {6992--7018}
 }"""
 
 
@@ -29,11 +37,23 @@ class Beemo(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="beemo",
-            description="2,187 prompts: human and LLM answers, expert edits, LLM edits",
-            upstream=REPO,
+            title="Beemo",
+            description=(
+                "Human and LLM answers to No Robots prompts, plus expert and LLM edits of the "
+                "LLM answers"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="MIT (HF card); prompts and human answers CC BY-NC 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://aclanthology.org/2025.naacl-long.357/",
+                    title="Artemova et al., NAACL 2025",
+                ),
+                Link(kind="code", url="https://github.com/Toloka/beemo"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

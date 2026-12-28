@@ -6,6 +6,7 @@ import json
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
@@ -34,21 +35,35 @@ SOURCES = {  # corpus -> repo, commit, path
 PELIC_COLUMNS = ["answer_id", "L1", "level_id", "version", "text_len", "text"]
 PELIC_MIN_WORDS = 50  # its `text_len` floor; half of its texts are one-paragraph answers
 LEARNER_MIN_WORDS = 300  # Turnitin's protocol, which GPTZero follows
-CITATION = """@inproceedings{crossley2023ellipse,
-  title     = {The {ELLIPSE} Corpus},
-  author    = {Crossley, Scott and others},
-  year      = {2023}
+CITATION = """@article{crossley2023ellipse,
+  title   = {The {English} {Language} {Learner} {Insight}, {Proficiency} and {Skills}
+             {Evaluation} ({ELLIPSE}) {Corpus}},
+  author  = {Crossley, Scott and Tian, Yu and Baffour, Perpetual and Franklin, Alex and
+             Kim, Youngmeen and Morris, Wesley and Benner, Meg and Picou, Aigner and
+             Boser, Ulrich},
+  journal = {International Journal of Learner Corpus Research},
+  volume  = {9},
+  number  = {2},
+  pages   = {248--269},
+  year    = {2023},
+  doi     = {10.1075/ijlcr.22026.cro}
 }
 @misc{juffs2020pelic,
-  title  = {The University of Pittsburgh English Language Institute Corpus ({PELIC})},
-  author = {Juffs, Alan and Han, Na-Rae and Naismith, Ben},
-  year   = {2020}
+  title     = {The University of Pittsburgh English Language Institute Corpus ({PELIC})},
+  author    = {Juffs, Alan and Han, Na-Rae and Naismith, Ben},
+  year      = {2020},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.3991977}
 }
 @article{liang2023gpt,
-  title   = {{GPT} detectors are biased against non-native English writers},
+  title   = {{GPT} detectors are biased against non-native {English} writers},
   author  = {Liang, Weixin and Yuksekgonul, Mert and Mao, Yining and Wu, Eric and Zou, James},
   journal = {Patterns},
-  year    = {2023}
+  volume  = {4},
+  number  = {7},
+  pages   = {100779},
+  year    = {2023},
+  doi     = {10.1016/j.patter.2023.100779}
 }"""
 OWN = pl.Schema(
     {
@@ -70,11 +85,35 @@ class Esl(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="esl",
-            description="ELLIPSE, PELIC and Liang et al.'s TOEFL, Hewlett and college essays",
-            upstream=", ".join(dict.fromkeys(f"github.com/{r}" for r, _, _ in SOURCES.values())),
+            title="ESL",  # ours: aidbench puts the set together
+            description=(
+                "Human essays by English learners and US students, for measuring false positives "
+                "on learner writing"
+            ),
+            upstream=list(dict.fromkeys(f"https://github.com/{r}" for r, _, _ in SOURCES.values())),
             revision=None,  # one commit per repo, in SOURCES
-            license="ELLIPSE CC BY 4.0, PELIC CC BY-NC-ND, Liang et al. none stated",
+            license=(
+                "ELLIPSE CC BY 4.0, PELIC CC BY-NC-ND 4.0, Liang et al. an MIT badge in the "
+                "README and no LICENSE file"
+            ),
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://doi.org/10.1075/ijlcr.22026.cro",
+                    title="ELLIPSE: Crossley et al., IJLCR 2023",
+                ),
+                Link(
+                    kind="paper",
+                    url="https://doi.org/10.5281/zenodo.3991977",
+                    title="PELIC: Juffs et al., 2020",
+                ),
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2304.02819",
+                    title="Liang et al., Patterns 2023",
+                ),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

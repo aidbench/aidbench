@@ -5,6 +5,7 @@ from typing import cast
 import polars as pl
 from datasets import load_dataset
 
+from aidbench.link import Link
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Source, SourceMeta
 from aidbench.task import Task
@@ -13,8 +14,9 @@ REPO = "ming9999/maabench"
 REVISION = "1d92517f263cf56a75424fd4bcdae504dd9a7770"
 FILES = ["id", "domain", "version", "joint"]  # training versions, new domains, later versions, both
 CITATION = """@misc{ko2026maabench,
-  title  = {MAABench},
-  author = {Ko and others},
+  title  = {Who's Behind the Text? Robust Model Authorship Attribution},
+  author = {Ko, Minseok and Lee, Hyunseok and Song, Woomin and Kim, Beomjun and Shin, Jinwoo and
+            Kim, Kunwoong},
   year   = {2026},
   eprint = {2610.19583},
   archivePrefix = {arXiv},
@@ -26,11 +28,24 @@ class MaaBench(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="maabench",
-            description="Generated texts of 81-242 words by 20 versions of five model families",
-            upstream=REPO,
+            title="MAABench",
+            description=(
+                "LLM texts of 81-242 words by 20 versions of GPT, Claude, Gemini, Mistral and "
+                "Llama, across six domains"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
-            license="CC BY-NC 4.0, gated: build it with your own access",
+            license="CC BY-NC 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2610.19583",
+                    title="Ko et al., 2026",
+                ),
+                Link(kind="code", url="https://github.com/komseok0109/ATLAS"),
+                Link(kind="site", url="https://komseok0109.github.io/ATLAS/"),
+            ],
             splits=["test"],
             snapshot=None,  # never republished
         )

@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -32,9 +33,14 @@ REVIEW = ["conference", "paper_number", "reviewer_id"]  # what an H-AI row polis
 CITATION = """@inproceedings{saha2026peerreview,
   title     = {Policies Permitting {LLM} Use for Polishing Peer Reviews Are Currently Not
                Enforceable},
-  author    = {Saha, Rounak and others},
-  booktitle = {International Conference on Machine Learning (ICML)},
-  year      = {2026}
+  author    = {Saha, Rounak and Juneja, Gurusha and Chaudhuri, Dayita and Sajeevan, Naveeja and
+               Shah, Nihar B. and Pruthi, Danish},
+  booktitle = {Proceedings of the 43rd International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {306},
+  pages     = {106929--106954},
+  year      = {2026},
+  url       = {https://proceedings.mlr.press/v306/saha26b.html}
 }"""
 OWN = pl.Schema({"level": pl.String, "prompt_id": pl.String})
 
@@ -43,11 +49,23 @@ class PeerReview(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="peerreview",
-            description="PeerRead reviews, LLM polishes of them, LLM reviews, and humanized ones",
-            upstream=REPO,
+            title="PeerReview",  # ours: the authors give the data no name
+            description=(
+                "Scientific peer reviews: human ones from PeerRead, LLM-polished, LLM-written "
+                "and humanized versions"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="none stated",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://proceedings.mlr.press/v306/saha26b.html",
+                    title="Saha et al., ICML 2026",
+                ),
+                Link(kind="code", url="https://github.com/FLAIR-IISc/ai-in-peer-review"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

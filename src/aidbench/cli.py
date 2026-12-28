@@ -162,7 +162,7 @@ def list_(
         data = (
             f"{snapshot.repo}@{snapshot.revision[:7]}"
             if snapshot
-            else f"built from {meta.upstream}"
+            else f"built from {', '.join(meta.upstream)}"
         )
         table.add_row(name, ", ".join(meta.splits), data, meta.license, meta.description)
     console.print(table)

@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.gap import Gap
@@ -35,11 +36,24 @@ class Aitdna(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="aitdna",
-            description="362 documents, 267 co-written with an LLM, with the AI share of tokens",
-            upstream=REPO,
+            title="AITDNA",
+            description=(
+                "362 English texts from user studies, 267 co-written with one of five LLMs, with "
+                "each token's author logged"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="CC BY-SA 4.0 and GPL 2.0 (HF card)",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2606.04906",
+                    title="Dycke et al., 2026",
+                ),
+                Link(kind="code", url="https://github.com/UKPLab/arxiv2026-aitdna"),
+                Link(kind="site", url="https://ukplab.github.io/arxiv2026-aitdna/"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

@@ -1,4 +1,4 @@
-"""Academic Integrity Abstracts: 2013-15 abstracts, their Gemini rewrites and regenerations."""
+"""AIAbstracts (Karr et al.): 2013-15 abstracts, their Gemini rewrites and regenerations."""
 
 import json
 import re
@@ -6,6 +6,7 @@ import re
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -26,13 +27,17 @@ VARIANTS = {  # directory -> class, condition
 FILE = re.compile(
     rf"(papers|ai_improvement)/{COLLECTION}/([^/]+)/({'|'.join(VARIANTS)})/([^/]+)\.json"
 )
-CITATION = """@misc{karr2026abstracts,
-  title  = {Academic Integrity Abstracts},
-  author = {Karr, Jonathan and others},
-  year   = {2026},
-  eprint = {2608.11256},
+CITATION = """@inproceedings{karr2026detection,
+  title     = {Why {AI} Detection Fails for Academic Integrity},
+  author    = {Karr, Jr., Jonathan A. and Khvatskii, Grigorii and Hua, Ting and
+               Chawla, Nitesh V.},
+  booktitle = {ACM AI Summit 2026 (AI Summit '26)},
+  publisher = {ACM},
+  year      = {2026},
+  doi       = {10.1145/3806096.3844871},
+  eprint    = {2608.11256},
   archivePrefix = {arXiv},
-  url    = {https://arxiv.org/abs/2608.11256}
+  url       = {https://arxiv.org/abs/2608.11256}
 }"""
 
 
@@ -40,11 +45,22 @@ class AiAbstracts(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="aiabstracts",
-            description="306 abstracts of 2013-15 papers, Gemini rewrites and regenerations",
-            upstream=f"github.com/{REPO}",
+            title="AIAbstracts",  # ours: the authors give the data no name
+            description=(
+                "Abstracts of 2013-15 papers from OpenAlex, with Gemini 3 Flash rewrites and "
+                "regenerations from the article"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
             license="none stated in the repo; the paper is CC BY 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2608.11256",
+                    title="Karr et al., ACM AI Summit 2026",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

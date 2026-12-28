@@ -7,6 +7,7 @@ import numpy as np
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metric import NONE, Metric
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
@@ -29,10 +30,14 @@ LLM_PROMPTS = ["direct_prompt", "prompt_few_shot", "prompt_SICO"]
 HUMAN_SOURCES = ["abstract", "document", "story", "content"]
 CITATION = """@inproceedings{wu2024detectrl,
   title     = {{DetectRL}: Benchmarking {LLM}-Generated Text Detection in Real-World Scenarios},
-  author    = {Wu, Junchao and others},
+  author    = {Wu, Junchao and Zhan, Runzhe and Wong, Derek F. and Yang, Shu and Yang, Xinyi and
+               Yuan, Yulin and Chao, Lidia S.},
   booktitle = {Advances in Neural Information Processing Systems (NeurIPS), Datasets and
                Benchmarks Track},
-  year      = {2024}
+  volume    = {37},
+  pages     = {100369--100401},
+  year      = {2024},
+  doi       = {10.52202/079017-3186}
 }"""
 OWN = pl.Schema(
     {
@@ -78,11 +83,22 @@ class DetectRl(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="detectrl",
-            description="48,586 distinct test texts of DetectRL's 51 test files, by sub-setting",
-            upstream=f"github.com/{REPO}",
+            title="DetectRL",
+            description=(
+                "Abstracts, news, stories and reviews against four LLMs, with prompt, paraphrase "
+                "and typo-style attacks"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
             license="none stated; the authors ask for academic use",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://proceedings.neurips.cc/paper_files/paper/2024/hash/b61bdf7e9f64c04ec75a26e781e2ad51-Abstract-Datasets_and_Benchmarks_Track.html",
+                    title="Wu et al., NeurIPS 2024",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

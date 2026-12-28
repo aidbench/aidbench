@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import HfApi, hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.gap import Gap
@@ -28,10 +29,15 @@ COLUMNS = pl.Schema(  # the span, token and sentence labels stay in the csv
     }
 )
 CITATION = """@misc{bsharat2026opaibench,
-  title  = {OpAI-Bench},
-  author = {Bsharat and others},
+  title  = {Operation-Guided Progressive Human-to-{AI} Text Transformation Benchmark for
+            Multi-Granularity {AI}-Text Detection},
+  author = {Bsharat, Sondos Mahmoud and Liu, Jiacheng and Zhao, Xiaohan and Yao, Tianjun and
+            Shang, Xinyi and Tang, Yi and Cui, Jiacheng and Elhagry, Ahmed and
+            Al Khatib, Salwa K. and Li, Hao and Khan, Salman and Shen, Zhiqiang},
   year   = {2026},
-  url    = {https://huggingface.co/datasets/OpAI-Bench1/OpAI-Bench}
+  eprint = {2606.06481},
+  archivePrefix = {arXiv},
+  url    = {https://arxiv.org/abs/2606.06481}
 }"""
 OWN = pl.Schema(
     {
@@ -47,11 +53,23 @@ class OpAiBench(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="opaibench",
-            description="4,754 human documents, each edited eight times in a row by an LLM",
-            upstream=REPO,
+            title="OpAI-Bench",
+            description=(
+                "Human essays, news, reports and abstracts, each rewritten sentence by sentence "
+                "by an LLM over eight versions"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="Apache-2.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2606.06481",
+                    title="Bsharat et al., 2026",
+                ),
+                Link(kind="code", url="https://github.com/VILA-Lab/OpAI-Bench"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

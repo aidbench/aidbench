@@ -6,6 +6,7 @@ import re
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -20,12 +21,24 @@ MIN_WORDS, MAX_WORDS = 100, 800  # of a page's opening
 TERMINAL = (".", "!", "?", '"', "\u201d", "'", "\u2019", ")")  # a paragraph that ends a sentence
 LINE = re.compile(r"[^\n]+")
 CITATION = """@article{rajendhran2026idealens,
-  title   = {IdeaLens},
-  author  = {Rajendhran and others},
+  title   = {{IdeaLens}: Detecting {AI} Ideas in Long-form Writing},
+  author  = {Rajendhran, Rishanth and Choi, Minjoon and Russell, Jenna and Namuduri, Ramya and
+             B{\\"o}l{\\"o}ni-Turgut, Deniz and Karpinska, Marzena and Wieting, John and
+             Iyyer, Mohit},
   year    = {2026},
   journal = {arXiv preprint arXiv:2610.06778},
   url     = {https://arxiv.org/abs/2610.06778}
 }"""
+# of this set and of IdeaShift, both of the IdeaLens paper
+LICENSE = "CC BY-NC-SA 4.0 at the pinned revision; MIT upstream since 2026-12-24"
+LINKS = [
+    Link(
+        kind="paper",
+        url="https://arxiv.org/abs/2610.06778",
+        title="Rajendhran et al., 2026",
+    ),
+    Link(kind="code", url="https://github.com/RishanthRajendhran/IdeaLens"),
+]
 OWN = pl.Schema(
     {
         "topic": pl.String,
@@ -40,11 +53,16 @@ class WildOutlines(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="wildoutlines",
-            description="Openings of 2024-2026 web pages with Pangram's label, close to balanced",
-            upstream=REPO,
+            title="WildOutlines",
+            description=(
+                "Openings of 2024-2026 web pages in eight formats, labelled human or AI by the "
+                "Pangram detector"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
-            license="CC BY-NC-SA 4.0",
+            license=LICENSE,
             citation=CITATION,
+            links=LINKS,
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

@@ -1,7 +1,7 @@
 ---
 /* The datasets with results: each linked to its page. */
 import Layout from '../../layouts/Layout.astro';
-import { datasetHref, site } from '../../lib/data';
+import { datasetHref, site, titled } from '../../lib/data';
 ---
 
 <Layout title="Datasets">
@@ -24,8 +24,8 @@ import { datasetHref, site } from '../../lib/data';
         {
           site.datasets.map(({ meta, sets }) => (
             <tr>
-              <th class="name" scope="row">
-                <a href={datasetHref(meta.name)}>{meta.name}</a>
+              <th class="name text" scope="row">
+                <a href={datasetHref(meta.name)}>{titled(meta)}</a>
               </th>
               <td class="text">{meta.description}</td>
               <td>{sets.length}</td>

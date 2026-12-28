@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -17,10 +18,15 @@ CLASSES = {"human": "human", "ai": "generated", "rewrite": "edited"}
 CONDITIONS = {"human": "human", "ai": "ai", "rewrite": "ai_refined"}
 PAPER = ["conference", "year", "paper_id"]
 CITATION = """@inproceedings{duarte2026semdetect,
-  title     = {Sem-Detect},
-  author    = {Duarte and others},
-  booktitle = {International Conference on Machine Learning (ICML)},
-  year      = {2026}
+  title     = {{Sem-Detect}: Semantic Level Detection of {AI} Generated Peer-Reviews},
+  author    = {Duarte, Andr{\\'e} V. and Tufts, Brian and Oke, Aditya and Fang, Fei and
+               Oliveira, Arlindo L. and Li, Lei},
+  booktitle = {Proceedings of the 43rd International Conference on Machine Learning (ICML)},
+  series    = {Proceedings of Machine Learning Research},
+  volume    = {306},
+  pages     = {27089--27119},
+  year      = {2026},
+  url       = {https://proceedings.mlr.press/v306/duarte26a.html}
 }"""
 
 
@@ -28,11 +34,22 @@ class SemDetect(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="semdetect",
-            description="ML conference reviews, LLM reviews at the human score, LLM refinements",
-            upstream=REPO,
+            title="Sem-Detect",
+            description=(
+                "Human, LLM-written and LLM-refined peer reviews of ICLR and NeurIPS 2021-22 papers"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="none stated",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://proceedings.mlr.press/v306/duarte26a.html",
+                    title="Duarte et al., ICML 2026",
+                ),
+                Link(kind="code", url="https://github.com/avduarte333/Sem-Detect"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

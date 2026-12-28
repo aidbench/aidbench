@@ -3,7 +3,7 @@
 import Layout from '../../../layouts/Layout.astro';
 import Facts from '../../../components/Facts.astro';
 import { NONE } from '../../../lib/cells';
-import { evalHref, href, site, type Dataset } from '../../../lib/data';
+import { evalHref, href, site, titled, type Dataset } from '../../../lib/data';
 import { count, sourceFacts } from '../../../lib/facts';
 
 export function getStaticPaths() {
@@ -21,9 +21,9 @@ const { meta, sets } = Astro.props.dataset;
 const CLASSES = ['human', 'edited', 'generated'];
 ---
 
-<Layout title={meta.name}>
+<Layout title={titled(meta)}>
   <p class="trail"><a href={href('dataset/')}>Datasets</a></p>
-  <h1>{meta.name}</h1>
+  <h1>{titled(meta)}</h1>
   <p class="lead">{meta.description}</p>
   <Facts facts={sourceFacts(meta)} />
   <section class="column">

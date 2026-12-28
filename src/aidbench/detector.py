@@ -3,7 +3,6 @@
 from abc import ABC, abstractmethod
 from datetime import date
 from importlib.metadata import version as package_version
-from typing import Literal
 
 import polars as pl
 import torch
@@ -11,6 +10,7 @@ from pydantic import BaseModel
 
 import aidbench.detectors
 from aidbench.errors import AidbError
+from aidbench.link import Link
 from aidbench.scan import Scan
 from aidbench.schema import Schema
 
@@ -32,12 +32,6 @@ class Metadata(BaseModel, frozen=True):
     version: int
     mixed: bool  # read by the metrics of a three-way verdict
     aidbench: str  # the package version that scored them, recorded only
-
-
-class Link(BaseModel, frozen=True):
-    kind: Literal["paper", "report", "blog", "code", "demo"]
-    url: str
-    title: str = ""  # of a paper, its authors and venue: "Hu et al., NeurIPS 2023"
 
 
 class Desc(BaseModel, frozen=True):

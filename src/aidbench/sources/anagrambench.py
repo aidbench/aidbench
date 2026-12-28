@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -18,11 +19,13 @@ CONDITIONS = {
     "Mixed": "mixed",
     "Human": "light",
 }  # light: an output its labels call human
-CITATION = """@misc{sun2026anagrambench,
-  title  = {AnagramBench},
-  author = {Sun and Finlayson and Min},
+CITATION = """@misc{sun2026anagram,
+  title  = {Anagram: An Open-Source, Continually Updated Benchmark and Detector Family for
+            Fine-Grained {AI} Text Detection},
+  author = {Sun, Haoxiang and Finlayson, Matthew and Min, Sewon},
   year   = {2026},
-  url    = {https://huggingface.co/datasets/cal-data-audit/anagram-bench}
+  month  = dec,
+  url    = {https://anagram.cal-data-audit.org/}
 }"""
 OWN = pl.Schema(
     {
@@ -38,11 +41,23 @@ class AnagramBench(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="anagrambench",
-            description="Human originals and 28 generators' outputs with their share of AI text",
-            upstream=REPO,
+            title="AnagramBench",
+            description=(
+                "English human texts and outputs of 28 LLMs, fully or partly AI-written, labelled "
+                "by the share of AI text"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="noncommercial research terms per source corpus",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="report",
+                    url="https://anagram.cal-data-audit.org/",
+                    title="Sun et al., 2026",
+                ),
+                Link(kind="code", url="https://github.com/cal-data-audit/anagram"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

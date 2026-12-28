@@ -5,6 +5,7 @@ import json
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -63,11 +64,22 @@ class UChicago(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="uchicago",
-            description="1,992 human passages, four models' counterparts and StealthGPT rewrites",
-            upstream=f"github.com/{REPO}",
+            title="UChicago",  # ours: the authors give the data no name
+            description=(
+                "Pre-2020 passages in six genres, LLM texts written on their topics, and "
+                "StealthGPT rewrites of those"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
             license="MIT",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://www.nber.org/papers/w34223",
+                    title="Jabarian & Imas, NBER 2025",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

@@ -1,5 +1,5 @@
 /* What a page says of its detector, dataset or eval set, from their descriptions in the code. */
-import type { Desc, EvalSet, Source } from './data';
+import type { Desc, EvalSet, Link, Source } from './data';
 
 export interface Fact {
   name: string;
@@ -18,6 +18,26 @@ function at(name: string, repo: string, revision?: string | null): Fact {
   };
 }
 
+/** The host of an address: `github.com`; empty for a text that is not one. */
+export function hostOf(url: string): string {
+  return url.match(/^https?:\/\/([^/]+)/)?.[1] ?? '';
+}
+
+/** An address as a page shows it: without its scheme and last slash. */
+function bare(url: string): string {
+  return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+}
+
+/** The papers, reports, posts, code and sites of a detector or a dataset, each named by its
+    kind: a paper by its authors and venue, the rest by their address. */
+function linked(links: Link[]): Fact[] {
+  return links.map((link) => ({
+    name: link.kind,
+    text: link.title || bare(link.url),
+    href: link.url,
+  }));
+}
+
 /** Weights, base model, size, release day and license, then its papers, reports, posts and
     code: each only when the description has it. None for a variant without a description. */
 export function facts(desc: Desc | null): Fact[] {
@@ -28,11 +48,7 @@ export function facts(desc: Desc | null): Fact[] {
   if (desc.size) found.push({ name: 'size', text: desc.size });
   if (desc.released) found.push({ name: 'released', text: desc.released });
   if (desc.license) found.push({ name: 'license', text: desc.license });
-  for (const link of desc.links) {
-    const text = link.title || link.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
-    found.push({ name: link.kind, text, href: link.url });
-  }
-  return found;
+  return [...found, ...linked(desc.links)];
 }
 
 /** A count with thousands, as `aidb` prints one. */
@@ -40,13 +56,26 @@ export function count(n: number): string {
   return n.toLocaleString('en-US');
 }
 
-/** Where a dataset is from: its upstream as the code words it, at the revision it pins, its
-    published build on the hub, and its license. */
+/** An upstream address at the revision its source pins: a commit's tree on the hub and on
+    GitHub, a version on Kaggle; the address itself on a host whose revisions have no page. */
+function pinned(url: string, revision: string): string {
+  const host = hostOf(url);
+  if (host === 'huggingface.co' || host === 'github.com') return `${url}/tree/${revision}`;
+  if (host === 'www.kaggle.com') return `${url}/versions/${revision}`;
+  return url;
+}
+
+/** What a dataset is and where it is from: its key when the page is under its authors' name,
+    each upstream address, at the revision the source pins when it has one upstream, its
+    published build on the hub, its license, then its papers, code and project site. */
 export function sourceFacts(meta: Source): Fact[] {
   const found: Fact[] = [];
-  if (meta.upstream) {
-    const pinned = meta.revision ? `@${meta.revision.slice(0, 7)}` : '';
-    found.push({ name: 'upstream', text: `${meta.upstream}${pinned}` });
+  if (meta.title) found.push({ name: 'id', text: meta.name });
+  const revision = meta.upstream.length === 1 ? meta.revision : null;
+  for (const url of meta.upstream) {
+    const text = revision ? `${bare(url)}@${revision.slice(0, 7)}` : bare(url);
+    const href = revision ? pinned(url, revision) : url;
+    found.push({ name: 'upstream', text, href: hostOf(url) ? href : undefined });
   }
   if (meta.snapshot) {
     const { repo, revision } = meta.snapshot;
@@ -57,7 +86,7 @@ export function sourceFacts(meta: Source): Fact[] {
     });
   }
   if (meta.license) found.push({ name: 'license', text: meta.license });
-  return found;
+  return [...found, ...linked(meta.links)];
 }
 
 /** The rows of an eval set by class: "2,187 human · 2,187 edited". */
