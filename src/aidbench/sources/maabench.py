@@ -77,4 +77,4 @@ class MaaBench(Source):
         )
 
     def tasks(self) -> list[Task]:
-        return [Task(name="maabench", split="test", lead=Flagged(), metrics=[])]
+        return [Task(name="maabench", split="test", lead=Flagged(), metrics=[], leaderboard="ai")]

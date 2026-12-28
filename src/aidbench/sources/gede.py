@@ -124,6 +124,7 @@ class Gede(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.01),
                 metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+                leaderboard="fpr1",
                 where=pl.col("condition").is_in(TABLE_21),  # an improved essay counts as AI
             )
         ]

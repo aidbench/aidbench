@@ -125,5 +125,6 @@ class AptEval(Source):
                     Spearman(readout="score", target=distance),
                     Spearman(readout="amount", target=distance),
                 ],
+                leaderboard="fpr5",
             )
         ]

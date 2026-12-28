@@ -95,8 +95,18 @@ export function rows(set: EvalSet): string {
   return parts.join(' · ');
 }
 
+/** Where an eval set counts on the leaderboard, by its place in the code: at a cut on its own
+    humans, or by the flag rate of its rows alone. */
+const PLACES: Record<string, string> = {
+  fpr1: 'at 1% FPR',
+  fpr5: 'at 5% FPR',
+  human: 'flagged human',
+  ai: 'flagged ai',
+  humanizer: 'flagged humanized',
+};
+
 /** What an eval set is: its split, its rows by class, the models of its AI rows when the
-    source names them, and the metric that ranks its board. */
+    source names them, the metric that ranks its board, and where it counts on the leaderboard. */
 export function setFacts(set: EvalSet): Fact[] {
   const found: Fact[] = [
     { name: 'split', text: set.split },
@@ -104,5 +114,7 @@ export function setFacts(set: EvalSet): Fact[] {
   ];
   if (set.generators !== null) found.push({ name: 'generators', text: count(set.generators) });
   found.push({ name: 'ranked by', text: set.lead });
+  const place = set.leaderboard === null ? 'not counted' : PLACES[set.leaderboard];
+  found.push({ name: 'leaderboard', text: place ?? String(set.leaderboard) });
   return found;
 }

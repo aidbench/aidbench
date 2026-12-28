@@ -99,6 +99,7 @@ class EditLens(Source):
                     MacroF1(),
                     Spearman(readout="amount", target="cosine_score"),
                 ],
+                leaderboard="fpr1",
             )
             for name, split in TASKS.items()
         ]

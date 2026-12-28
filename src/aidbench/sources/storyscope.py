@@ -80,4 +80,4 @@ class StoryScope(Source):
         )
 
     def tasks(self) -> list[Task]:
-        return [Task(name="storyscope", split="test", lead=Flagged(), metrics=[])]
+        return [Task(name="storyscope", split="test", lead=Flagged(), metrics=[], leaderboard="ai")]

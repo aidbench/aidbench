@@ -10,7 +10,7 @@ from aidbench.task import Task
 
 
 def task(name: str, split: str = "test") -> Task:
-    return Task(name=name, split=split, lead=Auroc(), metrics=[])
+    return Task(name=name, split=split, lead=Auroc(), metrics=[], leaderboard=None)
 
 
 def test_bundled() -> None:

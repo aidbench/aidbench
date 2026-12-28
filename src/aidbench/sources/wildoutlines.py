@@ -125,5 +125,8 @@ class WildOutlines(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.01),
                 metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+                # off it: its humans are the pages Pangram calls human, and six of ten strong
+                # detectors flag 6% of them, 26% of the 2026 crawl, so the 1% cut sits among them
+                leaderboard=None,
             )
         ]

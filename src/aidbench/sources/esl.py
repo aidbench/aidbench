@@ -173,6 +173,13 @@ class Esl(Source):
 
     def tasks(self) -> list[Task]:
         return [
-            Task(name=name, split="test", lead=Flagged(), metrics=[], where=where)
+            Task(
+                name=name,
+                split="test",
+                lead=Flagged(),
+                metrics=[],
+                leaderboard="human",
+                where=where,
+            )
             for name, where in TASKS.items()
         ]
