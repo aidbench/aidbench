@@ -34,7 +34,11 @@ from aidbench.detector import Desc, Detector, Link
 
 EMPTY = 0.0  # the score and amount of a text with no tokens
 VERDICTS = {"Human": "human", "Mixed": "mixed", "AI": "ai"}
-LINKS = [Link(kind="report", url="https://anagram.cal-data-audit.org/")]  # of both models
+LINKS = [  # of both models
+    Link(kind="report", url="https://anagram.cal-data-audit.org/"),
+    Link(kind="code", url="https://github.com/cal-data-audit/anagram"),
+    Link(kind="demo", url="https://huggingface.co/spaces/hugging-apps/anagram-detector"),
+]
 
 
 class AnagramDesc(Desc, frozen=True):

@@ -13,6 +13,7 @@ import polars as pl
 import torch
 
 from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 from aidbench.detectors.voi.text import ascii_typography, blank_code_blocks
 
 
@@ -81,6 +82,10 @@ class Voi380m(Voi):
             revision="a109d591b8b62541f362d873765900380b2bd0ea",
             base="dmis-lab/UltraBERT-380M",
             released=date(2026, 11, 17),
+            links=[  # both run this model in a browser
+                Link(kind="code", url="https://github.com/voightkampfflabs/slop-detect-extension"),
+                Link(kind="demo", url="https://voightkampfflabs.github.io/slop-detector-demo/"),
+            ],
             license="Apache-2.0",
             batch_size=64,
             mixed=True,

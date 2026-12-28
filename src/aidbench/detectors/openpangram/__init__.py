@@ -17,7 +17,7 @@ import polars as pl
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Desc, Detector
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.openpangram.model import OpenPangramModel
 
 AI = 2  # token classes: Human, AI-Assisted, AI-Generated
@@ -44,7 +44,13 @@ class OpenPangram(Detector[Batch]):
             repo="sandeshrajx/openpangram-0.8b",
             revision="6c0d1511a3654daa17e17e35ad396c4143bec642",
             base="Qwen/Qwen3.5-0.8B",
-            released=date(2026, 12, 10),
+            released=date(2026, 12, 9),
+            links=[
+                Link(
+                    kind="demo",
+                    url="https://huggingface.co/spaces/sandeshrajx/openpangram-0.8b-demo",
+                )
+            ],
             license="Apache-2.0",
             batch_size=32,
             mixed=True,

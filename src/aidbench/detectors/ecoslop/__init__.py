@@ -6,7 +6,7 @@ import polars as pl
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Desc, Detector
+from aidbench.detector import Desc, Detector, Link
 
 
 class EcoslopDesc(Desc, frozen=True):
@@ -28,7 +28,16 @@ class Ecoslop(Detector[tuple[torch.Tensor, torch.Tensor]]):
             revision="8b159ed51bb06c37aebb0c86d08b913002cbfecf",
             base="Qwen/Qwen3.5-9B-Base",
             base_revision="68c46c4b3498877f3ef123c856ecfde50c39f404",
-            released=date(2026, 12, 24),
+            released=date(2026, 12, 19),  # as dualdet_v3.safetensors, renamed on the 23rd
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://doi.org/10.5281/zenodo.25583100",
+                    title="Palmer, Zenodo 2026",
+                ),
+                Link(kind="code", url="https://github.com/kbdevs/research"),
+                Link(kind="demo", url="https://huggingface.co/spaces/ecogpt/dualdet-v3-9b"),
+            ],
             license="EcoGPT-Attribution-1.0",
             batch_size=16,  # its `MAX_BATCH_TEXTS`
             mixed=True,

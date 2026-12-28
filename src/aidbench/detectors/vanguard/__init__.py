@@ -17,13 +17,17 @@ class Vanguard(Classifier):
             repo="ShantanuT01/vanguard-ai-text-detector",
             revision="823061be63b90f2b42f64ac1e1f82772e872533b",
             base="answerdotai/ModernBERT-large",
-            released=date(2026, 7, 18),
+            released=date(2026, 5, 1),
             links=[
                 Link(
                     kind="paper",
-                    url="https://arxiv.org/abs/2607.17382",
+                    url="https://ceur-ws.org/Vol-4283/paper426.pdf",
                     title="Thorat, CLEF 2026 Working Notes",
-                )
+                ),
+                Link(  # the leaderboard of PAN 2026
+                    kind="report",
+                    url="https://pan.webis.de/clef26/pan26-web/generated-content-analysis.html",
+                ),
             ],
             license="MIT",
             batch_size=64,

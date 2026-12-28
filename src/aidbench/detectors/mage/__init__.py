@@ -46,11 +46,11 @@ class Mage(Classifier):
             repo="yaful/MAGE",
             revision="0d82ca0fdf6ebef5babb813cc11bd8eb2552c846",
             base="allenai/longformer-base-4096",
-            released=date(2024, 5, 22),
+            released=date(2024, 1, 18),
             links=[
                 Link(
                     kind="paper",
-                    url="https://arxiv.org/abs/2305.13242",
+                    url="https://aclanthology.org/2024.acl-long.3/",
                     title="Li et al., ACL 2024",
                 ),
                 Link(kind="code", url="https://github.com/yafuly/MAGE"),

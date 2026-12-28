@@ -55,10 +55,15 @@ class Spotext(Detector[Batch]):
             repo="gitcommit90/spotext",
             revision="16532b1deb617d30040ff1bbdea333784a20d77b",
             base="Qwen/Qwen3-4B-Instruct-2507",
-            released=date(2026, 12, 14),
+            released=date(2026, 12, 13),
             links=[
-                Link(kind="report", url="https://huggingface.co/spaces/gitcommit90/spotext"),
-                Link(kind="code", url="https://github.com/Public-Bytes/spotext"),
+                Link(
+                    kind="report",
+                    url="https://huggingface.co/spaces/gitcommit90/spotext/resolve/main/Spotext_4B_Technical_Report.pdf",
+                ),
+                # the evaluation code this module follows; Public-Bytes/spotext has a README only
+                Link(kind="code", url="https://github.com/gitcommit90/halo/tree/work"),
+                Link(kind="demo", url="https://spotext.com"),
             ],
             license="Apache-2.0",
             batch_size=8,  # its longest texts' token states overflow 32 GB at 32 rows

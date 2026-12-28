@@ -20,8 +20,11 @@ class Desklib(Classifier):
             repo="desklib/ai-text-detector-v1.01",
             revision="5fdea974cd4287c61674951ec78803aa274e2fb7",
             base="microsoft/deberta-v3-large",
-            released=date(2025, 2, 17),
-            links=[Link(kind="code", url="https://github.com/desklib/ai-text-detector")],
+            released=date(2025, 2, 16),
+            links=[
+                Link(kind="code", url="https://github.com/desklib/ai-text-detector"),
+                Link(kind="demo", url="https://desklib.com/ai-content-detector/"),
+            ],
             license="MIT",
             batch_size=32,
             mixed=False,

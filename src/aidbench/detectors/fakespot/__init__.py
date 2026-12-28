@@ -36,8 +36,13 @@ class Fakespot(Classifier):
             revision="f9cdb14d1f8b105f597d80fa7b56f20c6ea0e9db",
             base="FacebookAI/roberta-base",
             released=date(2025, 2, 25),
-            # the repository of APOLLO, with its technical report
-            links=[Link(kind="report", url="https://github.com/fakespot-ai/apollodft")],
+            links=[
+                Link(  # the technical report of APOLLO
+                    kind="report",
+                    url="https://github.com/fakespot-ai/apollodft/blob/main/apollo-text.md",
+                ),
+                Link(kind="demo", url="https://huggingface.co/spaces/fakespot-ai/ai-text-detector"),
+            ],
             license="Apache-2.0",
             batch_size=128,
             mixed=False,

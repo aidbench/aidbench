@@ -56,12 +56,16 @@ class Smaug(Detector[Batch]):
             repo="abacusai/Smaug-AI-Text-Detector-E4B",
             revision="b8060e1fef0bf5241991cd0a4dccdfd3a4820dd9",
             base="google/gemma-4-E4B-it",
-            released=date(2026, 11, 25),
+            released=date(2026, 11, 24),
             links=[
                 Link(
                     kind="blog",
                     url="https://blog.abacus.ai/blog/2026/11/24/smaug-ai-text-detector",
-                )
+                ),
+                Link(
+                    kind="demo",
+                    url="https://huggingface.co/spaces/abacusai/Smaug-AI-Text-Detector-E4B",
+                ),
             ],
             license="Apache-2.0",
             batch_size=16,  # texts per predict, and windows per forward pass

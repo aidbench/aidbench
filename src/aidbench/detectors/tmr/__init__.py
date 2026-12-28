@@ -3,6 +3,7 @@
 from datetime import date
 
 from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 
 class Tmr(Classifier):
@@ -15,7 +16,9 @@ class Tmr(Classifier):
             repo="Oxidane/tmr-ai-text-detector",
             revision="0ceddea903015ef99cbaa040a4d8a216aed9c683",
             base="FacebookAI/roberta-base",
-            released=date(2026, 2, 23),
+            released=date(2026, 1, 15),
+            # its RAID submission, with the leaderboard's own scores
+            links=[Link(kind="report", url="https://github.com/liamdugan/raid/pull/74")],
             license="MIT",
             batch_size=128,
             mixed=False,

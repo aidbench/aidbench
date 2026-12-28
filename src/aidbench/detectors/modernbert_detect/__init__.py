@@ -20,8 +20,8 @@ class ModernBertDetect(Classifier):
             links=[
                 Link(
                     kind="paper",
-                    url="https://arxiv.org/abs/2502.15654",
-                    title="Drayson et al., 2025",
+                    url="https://aclanthology.org/2025.emnlp-main.1506/",
+                    title="Drayson et al., EMNLP 2025",
                 ),
                 Link(kind="code", url="https://github.com/GeorgeDrayson/model_collapse"),
             ],

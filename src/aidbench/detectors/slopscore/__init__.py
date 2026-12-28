@@ -30,7 +30,8 @@ class SlopScore(Detector[list[float]]):
                 Link(
                     kind="code",
                     url="https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514",
-                )
+                ),
+                Link(kind="demo", url="https://eqbench.com/slop-score.html"),
             ],
             license="MIT",
             batch_size=256,
