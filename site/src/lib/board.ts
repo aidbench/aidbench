@@ -16,8 +16,9 @@ export interface Shown {
 /** The standard error of the column before it: shown in that column's cells. */
 export const ERROR = '±';
 
+const TPR = 'TPR';
 const CLASS = 'by class';
-const FLAGGED = 'flagged by own verdict';
+const VERDICT = 'by own verdict';
 
 /** A column without an entry is shown under its own name, untinted. */
 export const COLUMNS: Record<string, Shown> = {
@@ -29,11 +30,25 @@ export const COLUMNS: Record<string, Shown> = {
       'dash is a detector without a model.',
   },
   'tpr@1%fpr': {
-    label: 'TPR @ 1% FPR',
+    label: '@ 1% FPR',
+    group: TPR,
     about:
       'True positive rate at a 1% false positive rate: the share of AI text scored above the ' +
       'cut that flags 1% of an eval set’s humans, a mean over the sets. ± is its standard ' +
       'error from the sampling of rows: detectors closer than that are not told apart.',
+  },
+  'tpr@5%fpr': {
+    label: '@ 5% FPR',
+    group: TPR,
+    about:
+      'The same at a looser cut, one that flags 5% of the humans, on every eval set with ' +
+      'humans and AI, the small ones included.',
+  },
+  auroc: {
+    label: 'AUROC',
+    about:
+      'The chance that an AI text outscores a human one: 0.5 is a coin, 1 is perfect. Most ' +
+      'detectors saturate it.',
   },
   'tpr@1%fpr generated': {
     label: 'generated',
@@ -45,40 +60,41 @@ export const COLUMNS: Record<string, Shown> = {
     group: CLASS,
     about: 'TPR @ 1% FPR on text an AI edited.',
   },
-  'tpr@5%fpr': {
-    label: 'TPR @ 5% FPR',
-    about:
-      'The same at a looser cut, one that flags 5% of the humans, on every eval set with ' +
-      'humans and AI, the small ones included.',
-  },
-  auroc: {
-    label: 'AUROC',
-    about:
-      'The chance that an AI text outscores a human one: 0.5 is a coin, 1 is perfect. Most ' +
-      'detectors saturate it.',
-  },
   'flagged human': {
     label: 'human',
-    group: FLAGGED,
+    group: VERDICT,
     lower: true,
     about: 'The share of human text its verdict flags: its false positive rate.',
   },
   'flagged ai': {
     label: 'AI',
-    group: FLAGGED,
+    group: VERDICT,
     about: 'The share of AI text its verdict flags.',
   },
   'flagged humanized': {
     label: 'humanized',
-    group: FLAGGED,
+    group: VERDICT,
     about: 'The share of AI text its verdict still flags after a humanizer rewrote it.',
+  },
+  f1: {
+    label: 'F1',
+    group: VERDICT,
+    about:
+      'Macro F1 of a three-way verdict, human, mixed or AI, against what the text is: human, ' +
+      'AI-edited or AI-written. The mean of the F1 of each class, then over the eval sets. A ' +
+      'dash is a detector whose verdict is only human or AI.',
   },
 };
 
 /** What a reader is told of a group on hover. */
 export const GROUPS: Record<string, string> = {
+  [TPR]:
+    'True positive rate: the share of AI text scored above a cut, the cut being the score ' +
+    'that flags a set share of an eval set’s humans, its false positive rate.',
   [CLASS]: 'TPR @ 1% FPR of one class of AI text, on the eval sets with at least 100 rows of it.',
-  [FLAGGED]: 'The share of text the detector’s own verdict does not call human.',
+  [VERDICT]:
+    'The detector’s own verdict, not a cut on its score: the share of text it does not call ' +
+    'human, and the macro F1 of a verdict that also says mixed.',
 };
 
 /** Where each cell stands in its column by rank, from -1 the worst to 1 the best; cells of one

@@ -3,8 +3,8 @@
 /** What `aidb` prints where a cell has no value. */
 export const NONE = '—';
 
-/** Columns that stay a number of 0..1: an AUROC is not a share of anything. */
-const SCORES = new Set(['auroc']);
+/** Columns that stay a number of 0..1: an AUROC or an F1 is not a share of anything. */
+const SCORES = new Set(['auroc', 'f1']);
 
 /** Whether a cell is a share of 0..1: a value to three places, as `aidb` prints a float. */
 export function share(text: string): boolean {
