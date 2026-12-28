@@ -100,16 +100,16 @@ for a past commit), or of a local results folder, a row per variant:
 
 ```
 $ aidb leaderboard results
-                                            tpr@1%fpr  tpr@1%fpr                    flagged  flagged    flagged
- detector           size  tpr@1%fpr      ±  generated     edited  tpr@5%fpr  auroc    human       ai  humanized
- ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
- EcoSlop-9B           9B      0.840  0.002      0.884      0.741      0.909  0.968    0.035    0.902      0.722
- MELD v9.1            1B      0.824  0.004      0.875      0.712      0.885  0.970    0.013    0.850      0.195
- Mesmer 9B            9B      0.811  0.016      0.852      0.734      0.897  0.968    0.024    0.914      0.489
- VibeFlow AI Slop     4B      0.808  0.003      0.867      0.698      0.902  0.968    0.016    0.851      0.361
+                                                              tpr@1%fpr  tpr@1%fpr  flagged  flagged    flagged
+ detector           size  tpr@1%fpr      ±  tpr@5%fpr  auroc  generated     edited    human       ai  humanized     f1
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ EcoSlop-9B           9B      0.840  0.002      0.909  0.968      0.884      0.741    0.035    0.902      0.722  0.536
+ MELD v9.1            1B      0.824  0.004      0.885  0.970      0.875      0.712    0.013    0.850      0.195      —
+ Mesmer 9B            9B      0.811  0.016      0.897  0.968      0.852      0.734    0.024    0.914      0.489  0.689
+ VibeFlow AI Slop     4B      0.808  0.003      0.902  0.968      0.867      0.698    0.016    0.851      0.361  0.553
  ...
- ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
- sets                            17                16         11         22     22       28       25          2
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ sets                            17                22     22         16         11       28       25          2     22
 ```
 
 A row is named and sized as the code describes its variant (`aidb list` shows the detector and
@@ -122,10 +122,12 @@ last row counts them. A variant without readouts of one of those sets has a dash
 - `tpr@1%fpr`, the sort: of all AI rows, on the sets with humans enough for a 1% cut. `±` is
   its standard error from the sampling of rows (the humans that set each cut, the AI rows above
   it), not from the choice of sets: variants closer than that are not told apart.
-- `tpr@1%fpr generated` and `edited`: of one class, on the sets with at least 100 rows of it.
 - `tpr@5%fpr` and `auroc`: on every set with humans and AI, the small ones included.
+- `tpr@1%fpr generated` and `edited`: of one class, on the sets with at least 100 rows of it.
 - `flagged human`, `ai`, `humanized`: the share its own verdict doesn't call human, of the
   humans, of the AI rows, and of the AI rows of the humanizer sets (those that report `bypass`).
+- `f1`: the macro-F1 of a three-way verdict (human, mixed, ai) against the row's class, on the
+  sets that report it. A dash is a detector whose verdict is only human or ai.
 
 A run uses the first GPU, or the CPU when there is none (`ACCELERATE_USE_CPU=1` forces it). On
 more GPUs, a copy of the model on each scores its share of the batches, with the same

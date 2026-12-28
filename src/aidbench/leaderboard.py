@@ -6,11 +6,13 @@ import polars as pl
 
 from aidbench.detector import Desc
 from aidbench.metrics.bypass import Bypass
+from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.report import AUROC, FLAGGED, FOOTNOTE, STALE
 from aidbench.table import Table
 
 TPR, LOOSE = TprAtFpr(fpr=0.01).name(), TprAtFpr(fpr=0.05).name()
+F1 = MacroF1().name()  # of a three-way verdict: a binary detector has none
 VARIANT = ["detector", "variant"]
 
 
@@ -30,7 +32,7 @@ class Leaderboard:
             "task"
         ].unique()  # the sets reporting it
         column = (
-            pl.when(metric.is_in([TPR, LOOSE, AUROC]) & (scope == "all"))
+            pl.when(metric.is_in([TPR, LOOSE, AUROC, F1]) & (scope == "all"))
             .then(metric)
             .when((metric == TPR) & ai & (pl.col("n") >= least))
             .then(metric + " " + scope)
@@ -78,18 +80,19 @@ class Leaderboard:
                 how="left",
             )
         )
-        self.shown = [  # the metric columns
+        self.shown = [  # the metric columns: of every AI row, by class, by the detector's verdict
             name
             for name in [
                 TPR,
                 "±",  # its standard error, from the sampling of rows
-                f"{TPR} generated",
-                f"{TPR} edited",
                 LOOSE,
                 AUROC,
+                f"{TPR} generated",
+                f"{TPR} edited",
                 f"{FLAGGED} human",
                 f"{FLAGGED} ai",
                 f"{FLAGGED} humanized",
+                F1,
             ]
             if name in frame.columns
         ]

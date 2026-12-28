@@ -89,20 +89,21 @@ def test_leaderboard(results: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
     # the size, tpr@1%fpr and its error, tpr@5%fpr, auroc, then the flagged humans, AI and
-    # humanized AI
+    # humanized AI, and the f1 of a three-way verdict
     assert (
-        "| fakes.oracle right | — | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 |"
+        "| fakes.oracle right | — | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 | 1.000 |"
         in result.output
     )
     assert (
-        "| fakes.oracle noverdict | — | 1.000 | 0.000 | 1.000 | 1.000 | — | — | — |"
+        "| fakes.oracle noverdict | — | 1.000 | 0.000 | 1.000 | 1.000 | — | — | — | — |"
         in result.output
     )
     assert (
-        "| Calls AI | 1B | 0.000 | 0.000 | 0.000 | 0.500 | 1.000 | 1.000 | 1.000 |" in result.output
+        "| Calls AI | 1B | 0.000 | 0.000 | 0.000 | 0.500 | 1.000 | 1.000 | 1.000 | — |"
+        in result.output
     )
     assert result.output.index("oracle right") < result.output.index("Calls AI")
-    assert "| sets |  | 1 |  | 1 | 1 | 1 | 1 | 1 |" in result.output
+    assert "| sets |  | 1 |  | 1 | 1 | 1 | 1 | 1 | 1 |" in result.output
     rows = json.loads((tmp_path / "leaderboard.json").read_text())
     assert {row["variant"]: row["auroc"] for row in rows}["human"] == pytest.approx(0.5)
 

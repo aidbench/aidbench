@@ -65,7 +65,8 @@ top.forEach((head, i) => {
 const grouped = columns.filter((column) => column.how?.group);
 const bottom: Head[] = grouped.map((column) => ({ column, span: 1 }));
 
-const ranking = lead?.how?.label ?? lead?.name;
+// its title in full: a group's title is the start of its columns'
+const ranking = lead?.how ? [lead.how.group, lead.how.label].filter(Boolean).join(' ') : lead?.name;
 const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings the legend shows
 ---
 
@@ -92,7 +93,11 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                 </th>
               ) : (
                 <th
-                  class:list={[column.gap && 'gap', column === lead && 'sorted']}
+                  class:list={[
+                    column.gap && 'gap',
+                    column === lead && 'sorted',
+                    !column.how?.plain && 'metric',
+                  ]}
                   rowspan={row === 0 ? 2 : undefined}
                   scope="col"
                 >
