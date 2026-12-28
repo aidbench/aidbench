@@ -178,11 +178,14 @@ card.
 `aidb leaderboard` reads them. The Astro project in `site/` renders it as static pages without
 scripts:
 
-- the leaderboard
-- `detector/<detector>/<variant>/`: a variant's report, a row per eval set
+- the leaderboard, under what the site holds, and over a chart of the detectors by size and
+  score, a line through those that no smaller one outscores
+- `detector/`: the variants, and `detector/<detector>/<variant>/`: a variant's report, a row per
+  eval set
 - `dataset/`: the datasets, and `dataset/<source>/`: where one is from and its eval sets
 - `dataset/<source>/<task>/`: an eval set's board, a row per variant, with the metrics the task
   reports, each by the classes of its rows, ranked by the task's lead metric
+- `methodology/` and `submit/`: not written yet
 
 ```
 aidb site                       # site/src/data/site.json

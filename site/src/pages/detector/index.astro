@@ -1,0 +1,50 @@
+---
+/* The detector variants with results, in the leaderboard's order: each linked to its page. */
+import Layout from '../../layouts/Layout.astro';
+import { NONE } from '../../lib/cells';
+import { site, variantHref, type Desc } from '../../lib/data';
+
+/** What the list says of a variant: the facts of its description that every one may have. */
+const FACTS: [title: string, of: (desc: Desc) => string | null, words?: boolean][] = [
+  ['size', (desc) => desc.size],
+  ['base model', (desc) => desc.base, true],
+  ['released', (desc) => desc.released],
+  ['license', (desc) => desc.license, true],
+];
+---
+
+<Layout title="Detectors">
+  <h1>Detectors</h1>
+  <p class="lead">The detectors with results, a row per variant, the best on the leaderboard first.</p>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th class="name" scope="col">detector</th>
+          {
+            FACTS.map(([title, , words]) => (
+              <th class:list={[words && 'text']} scope="col">
+                {title}
+              </th>
+            ))
+          }
+        </tr>
+      </thead>
+      <tbody>
+        {
+          site.variants.map((page) => (
+            <tr>
+              <th class="name" scope="row">
+                <a href={variantHref(`${page.detector}/${page.variant}`)}>{page.name}</a>
+              </th>
+              {FACTS.map(([, of, words]) => {
+                const text = (page.desc && of(page.desc)) || NONE;
+                return <td class:list={[words && 'text', text === NONE && 'none']}>{text}</td>;
+              })}
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Layout>

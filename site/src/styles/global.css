@@ -1,5 +1,6 @@
-/* aidbench.org: a white page, ink text, hairlines. The only hues are a link's blue and the tint
-   of a leaderboard cell, blue for better and red for worse. */
+/* aidbench.org: a white page, ink text, hairlines. The hues are a link's blue and the tint of a
+   leaderboard cell, blue for better and red for worse; the mark, the band at the top, the bar of
+   the texts and the chart are of those two. */
 
 :root {
   color-scheme: light;
@@ -18,6 +19,11 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* room for the scrollbar on a short page too: the bar does not move from page to page */
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -44,38 +50,13 @@ a:hover {
 
 /* ---------- page ---------- */
 
-.site-header,
+.bar-in,
+.hero,
 main,
 .site-footer {
   max-width: var(--page);
   margin: 0 auto;
   padding-inline: 24px;
-}
-
-.site-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-top: 24px;
-}
-
-.site-header a {
-  color: var(--ink);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.site-header a:hover {
-  color: var(--link);
-}
-
-.site-header nav {
-  display: flex;
-  gap: 22px;
-}
-
-.wordmark {
-  font-size: 1.25rem;
 }
 
 /* where a page is: the pages above it */
@@ -86,7 +67,7 @@ main,
 }
 
 main {
-  padding-top: 18px;
+  padding-top: 30px;
   padding-bottom: 40px;
 }
 
@@ -124,6 +105,215 @@ h2 {
   padding-bottom: 32px;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+/* ---------- the top: the bar, and on the home page its title ---------- */
+
+/* one band across the window: a pale fill of the mark's blue */
+.top {
+  border-bottom: 1px solid var(--rule);
+  background: color-mix(in oklab, var(--better) 5%, var(--paper));
+}
+
+/* a hairline under the bar when a title follows it: without one the band's own is there */
+.bar:not(:last-child) {
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.bar-in {
+  display: flex;
+  align-items: stretch;
+  gap: 0 36px;
+  height: 56px;
+}
+
+.bar a {
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+  font-size: 0.93rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bar a:hover {
+  color: var(--ink);
+}
+
+.bar .brand {
+  gap: 9px;
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.mark {
+  display: flex;
+}
+
+.bar nav {
+  display: flex;
+  gap: 26px;
+}
+
+/* the section a page is in: ink, and a line of ink on the hairline under the bar */
+.bar nav a[aria-current] {
+  margin-bottom: -1px;
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+/* the places off the site, at the bar's end: a mark and a name each */
+.out {
+  display: flex;
+  gap: 24px;
+  margin-left: auto;
+}
+
+.out a {
+  gap: 7px;
+}
+
+/* a narrow window: the sections are a row of their own, which scrolls when it is too long */
+@media (max-width: 860px) {
+  .bar-in {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .bar a {
+    height: 44px;
+  }
+
+  .bar nav {
+    order: 1;
+    flex-basis: 100%;
+    gap: 20px;
+    overflow-x: auto;
+    scrollbar-width: none; /* the cut-off name at its end says there is more */
+  }
+}
+
+/* the home page's title on the left, what the site holds on the right */
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px 48px;
+  padding-top: 52px;
+  padding-bottom: 40px;
+}
+
+.hero h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2rem, 4.4vw, 2.9rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+.hero .lead {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+/* what the site holds: its texts, then a small table of counts */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 44px;
+  font-size: 0.85rem;
+}
+
+/* the texts: how many, then a bar of their classes, a class as long as its share */
+.texts {
+  width: 264px;
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 3px 0;
+}
+
+.split {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 6px 0 10px;
+}
+
+.split i {
+  border-radius: 2px;
+}
+
+.texts ul {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.texts li i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+/* the table: a name and a count per row, a hairline between the rows */
+.holds {
+  display: grid;
+  grid-template-columns: auto auto;
+  margin: 0;
+}
+
+.holds div {
+  display: contents;
+}
+
+.holds dt,
+.holds dd {
+  margin: 0;
+  padding: 3px 0;
+}
+
+.holds div + div > * {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.holds dt,
+.total span,
+.texts li {
+  color: var(--muted);
+}
+
+.holds dd {
+  padding-left: 40px;
+  text-align: right;
+}
+
+.holds dd,
+.texts b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.holds a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.holds a:hover {
+  text-decoration: underline;
 }
 
 /* ---------- tables ---------- */
@@ -385,4 +575,169 @@ thead .sorted {
   font-family: var(--font-mono);
   font-size: 0.9rem;
   overflow-wrap: anywhere;
+}
+
+/* ---------- the frontier: a board's detectors by size and score ---------- */
+
+.frontier {
+  --rest: #8a93a0; /* a dot off the frontier: context, not a hue */
+  margin: 0;
+  overflow-x: auto; /* a narrow window scrolls the plot, not the page */
+}
+
+.frontier .keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.frontier .key {
+  display: inline-block;
+  width: var(--dot);
+  height: var(--dot);
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--rest);
+}
+
+.frontier .key.front {
+  background: var(--better);
+}
+
+/* the plot: every place in it is a percent of its box, so it is as wide as the page; under a
+   width its names would run into each other */
+.frontier .plot {
+  position: relative;
+  min-width: 860px;
+  margin: 0 12px 26px 40px;
+}
+
+.frontier .grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.frontier .tick {
+  position: absolute;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.frontier .level {
+  right: 100%;
+  margin-right: 10px;
+  transform: translateY(-50%);
+}
+
+.frontier .size {
+  top: 100%;
+  margin-top: 7px;
+  transform: translateX(-50%);
+}
+
+.frontier svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.frontier path {
+  fill: none;
+  stroke: var(--better);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; /* the box is stretched, the line is not */
+}
+
+/* a dot: a box to point at, around a dot with a ring of the page's white */
+.frontier .point {
+  position: absolute;
+  width: var(--reach);
+  height: var(--reach);
+  margin: calc(var(--reach) / -2) 0 0 calc(var(--reach) / -2);
+  text-decoration: none;
+}
+
+.frontier .point::before {
+  content: '';
+  position: absolute;
+  inset: calc((var(--reach) - var(--dot)) / 2);
+  border-radius: 50%;
+  background: var(--rest);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+
+.frontier .front::before {
+  background: var(--better);
+}
+
+.frontier .point:hover,
+.frontier .point:focus-visible {
+  z-index: 2;
+  outline: none;
+}
+
+.frontier .point:hover::before,
+.frontier .point:focus-visible::before {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 3.5px var(--ink);
+}
+
+/* the name of a detector of the frontier: over its dot and before it, where no dot is */
+.frontier .label {
+  position: absolute;
+  right: calc(50% + 7px);
+  bottom: calc(50% + 3px);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+/* what a dot is, on hover or focus: over it, away from the nearer edge */
+.frontier .about {
+  position: absolute;
+  bottom: calc(50% + 9px);
+  left: 50%;
+  display: grid;
+  padding: 7px 11px;
+  background: var(--ink);
+  color: color-mix(in srgb, var(--paper) 78%, transparent);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.frontier .about b {
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.frontier .end .about {
+  right: 50%;
+  left: auto;
+}
+
+.frontier .point:hover .about,
+.frontier .point:focus .about {
+  visibility: visible;
+}
+
+.frontier .axis {
+  min-width: 860px;
+  margin: 0 12px 0 40px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
 }
