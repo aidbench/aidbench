@@ -13,6 +13,8 @@ from aidbench.table import Table
 
 TPR, LOOSE = TprAtFpr(fpr=0.01).name(), TprAtFpr(fpr=0.05).name()
 F1 = MacroF1().name()  # of a three-way verdict: a binary detector has none
+# the columns shown with their standard error, and the column of it: a frame's names are unique
+ERRORS = {TPR: "±", LOOSE: f"± {LOOSE}"}
 VARIANT = ["detector", "variant"]
 
 
@@ -68,24 +70,26 @@ class Leaderboard:
             schema={**dict.fromkeys(VARIANT, pl.String), "name": pl.String, "size": pl.String},
             orient="row",
         )
+        errors = (
+            means.filter(pl.col("column").is_in(list(ERRORS)))
+            .with_columns(pl.col("column").replace_strict(ERRORS))
+            .pivot(on="column", index=VARIANT, values="error")
+        )
         frame = (
             results.group_by(VARIANT)
             .agg(pl.col("stale").any())
             .join(described, on=VARIANT, how="left")
             .with_columns(name=pl.coalesce("name", pl.format("{} {}", *VARIANT)))
             .join(means.pivot(on="column", index=VARIANT, values="value"), on=VARIANT, how="left")
-            .join(
-                means.filter(column=TPR).select(*VARIANT, pl.col("error").alias("±")),
-                on=VARIANT,
-                how="left",
-            )
+            .join(errors, on=VARIANT, how="left")
         )
         self.shown = [  # the metric columns: of every AI row, by class, by the detector's verdict
             name
             for name in [
                 TPR,
-                "±",  # its standard error, from the sampling of rows
+                ERRORS[TPR],  # its standard error, from the sampling of rows
                 LOOSE,
+                ERRORS[LOOSE],
                 AUROC,
                 f"{TPR} generated",
                 f"{TPR} edited",

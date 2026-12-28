@@ -4,11 +4,9 @@ import { shown } from '../lib/cells';
 
 interface Props {
   text: string;
-  /** the name of the cell's column */
-  column: string;
 }
 
-const cell = shown(Astro.props.text, Astro.props.column);
+const cell = shown(Astro.props.text);
 ---
 
 {cell.text}{cell.unit && <span class="unit">{cell.unit}</span>}

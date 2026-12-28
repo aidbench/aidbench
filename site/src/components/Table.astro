@@ -39,9 +39,9 @@ const [corner, ...names] = sheet.columns;
             <th class="name" scope="row">
               {sheet.keys[row] ? <a href={evalHref(sheet.keys[row])}>{name}</a> : name}
             </th>
-            {cells.map((cell, i) => (
+            {cells.map((cell) => (
               <td>
-                <Cell text={cell} column={names[i]} />
+                <Cell text={cell} />
               </td>
             ))}
           </tr>

@@ -1,27 +1,24 @@
-/* Reading a cell of site.json: the text `aidb` prints (aidbench.format.formatter.Formatter). */
+/* Reading a cell of site.json: text as `aidb site` writes it (aidbench.site.Sheet). */
 
 /** What `aidb` prints where a cell has no value. */
 export const NONE = '—';
 
-/** Columns that stay a number: an AUROC, an F1, a correlation or a closeness is not a share of
-    anything. */
-const SCORES = /^(auroc|f1(_\w+)?|spearman_\w+|1-gap)$/;
-
-/** Whether a cell is a share of 0..1: a value to three places, as `aidb` prints a float. */
+/** Whether a cell is a share of 0..1: a value to four places. A score, an AUROC or an F1, is
+    written to three, as `aidb` prints it, and stays a number. */
 export function share(text: string): boolean {
-  return /^\d\.\d{3}$/.test(text);
+  return /^\d\.\d{4}$/.test(text);
 }
 
-/** A share as a percentage to one place, by moving its point: "0.840" is "84.0". No digit of
-    it is rounded again, so a page cannot differ from the terminal. */
+/** A share as a percentage to two places, by moving its point: "0.8403" is "84.03". No digit
+    of it is rounded again. */
 export function percent(text: string): string {
   const digits = text.replace('.', '');
-  return `${Number(digits.slice(0, 3))}.${digits[3]}`;
+  return `${Number(digits.slice(0, 3))}.${digits.slice(3)}`;
 }
 
-/** A cell as a page shows it: a share as a percentage, unless its column is a score. */
-export function shown(text: string, column: string): { text: string; unit: string } {
-  if (!share(text) || SCORES.test(column)) return { text, unit: '' };
+/** A cell as a page shows it: a share as a percentage, anything else as it is. */
+export function shown(text: string): { text: string; unit: string } {
+  if (!share(text)) return { text, unit: '' };
   return { text: percent(text), unit: '%' };
 }
 

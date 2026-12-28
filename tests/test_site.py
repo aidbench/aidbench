@@ -27,3 +27,11 @@ def test_rows_link_to_pages(catalog: Catalog, results: pl.DataFrame) -> None:
     tables = [sheet for page in site.variants for sheet in page.tables]
     assert tables and all(len(sheet.keys) == len(sheet.rows) for sheet in tables)
     assert all(sets.keys() >= set(sheet.keys) for sheet in tables)
+
+
+def test_share_has_a_place_more_than_a_score(catalog: Catalog, results: pl.DataFrame) -> None:
+    """The site tells a share from a score by its places: four, to show a percentage to two,
+    where a score has the three `aidb` prints."""
+    board = Site.of(Report(catalog), results, {}).leaderboard
+    cells = dict(zip(board.columns, board.rows[0], strict=True))
+    assert [len(cells[name]) for name in ["tpr@1%fpr", "± tpr@5%fpr", "auroc"]] == [6, 6, 5]
