@@ -118,4 +118,7 @@ class Leaderboard:
             ),
             footer=["sets", "", *[self.sets.get(name, "") for name in self.shown]],
             note=FOOTNOTE if self.frame["stale"].any() else "",
+            keys=[
+                f"{detector}/{variant}" for detector, variant in self.frame.select(VARIANT).rows()
+            ],
         )

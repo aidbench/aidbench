@@ -21,7 +21,10 @@ const REPO = 'https://github.com/aidbench/aidbench';
   <body>
     <header class="site-header">
       <a class="wordmark" href={href('')}>aidbench</a>
-      <a href={REPO}>GitHub</a>
+      <nav>
+        <a href={href('dataset/')}>Datasets</a>
+        <a href={REPO}>GitHub</a>
+      </nav>
     </header>
     <main>
       <slot />

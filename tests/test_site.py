@@ -8,12 +8,22 @@ from aidbench.report import Report
 from aidbench.site import Site
 
 
-def test_pages_follow_the_leaderboard(catalog: Catalog, results: pl.DataFrame) -> None:
-    """The site links row i of the leaderboard to page i, and titles a page by its variant."""
+def test_rows_link_to_pages(catalog: Catalog, results: pl.DataFrame) -> None:
+    """Every row of a board is keyed by a variant the site has, every row of a variant's table
+    by an eval set of a dataset."""
     descs = {
         ("fakes.oracle", d.desc().variant): d.desc() for d in Detector.find("fakes.oracle", None)
     }
     site = Site.of(Report(catalog), results, descs)
-    assert [page.name for page in site.variants] == [row[0] for row in site.leaderboard.rows]
-    titles = [sheet.title for page in site.variants for sheet in page.tables]
-    assert titles and not any("fakes.oracle" in title for title in titles)
+    variants = {f"{page.detector}/{page.variant}" for page in site.variants}
+    sets = {
+        f"{dataset.meta.name}/{found.name}": found
+        for dataset in site.datasets
+        for found in dataset.sets
+    }
+    boards = [site.leaderboard, *[found.board for found in sets.values()]]
+    assert all(len(board.keys) == len(board.rows) for board in boards)
+    assert all(variants.issuperset(board.keys) for board in boards)
+    tables = [sheet for page in site.variants for sheet in page.tables]
+    assert tables and all(len(sheet.keys) == len(sheet.rows) for sheet in tables)
+    assert all(sets.keys() >= set(sheet.keys) for sheet in tables)

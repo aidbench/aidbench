@@ -3,8 +3,9 @@
 /** What `aidb` prints where a cell has no value. */
 export const NONE = '—';
 
-/** Columns that stay a number of 0..1: an AUROC or an F1 is not a share of anything. */
-const SCORES = new Set(['auroc', 'f1']);
+/** Columns that stay a number: an AUROC, an F1, a correlation or a closeness is not a share of
+    anything. */
+const SCORES = /^(auroc|f1(_\w+)?|spearman_\w+|1-gap)$/;
 
 /** Whether a cell is a share of 0..1: a value to three places, as `aidb` prints a float. */
 export function share(text: string): boolean {
@@ -20,7 +21,7 @@ export function percent(text: string): string {
 
 /** A cell as a page shows it: a share as a percentage, unless its column is a score. */
 export function shown(text: string, column: string): { text: string; unit: string } {
-  if (!share(text) || SCORES.has(column)) return { text, unit: '' };
+  if (!share(text) || SCORES.test(column)) return { text, unit: '' };
   return { text: percent(text), unit: '%' };
 }
 

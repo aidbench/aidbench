@@ -2,7 +2,7 @@
 /* The leaderboard of `aidb leaderboard`, each row linked to its variant's page. */
 import Layout from '../layouts/Layout.astro';
 import Leaderboard from '../components/Leaderboard.astro';
-import { pageHref, site } from '../lib/data';
+import { site } from '../lib/data';
 ---
 
 <Layout>
@@ -11,5 +11,5 @@ import { pageHref, site } from '../lib/data';
     Ranked by <b>TPR @ 1% FPR</b>: the share of AI text a detector catches when its threshold
     flags 1% of human text, a mean over the eval sets.
   </p>
-  <Leaderboard sheet={site.leaderboard} hrefs={site.variants.map(pageHref)} />
+  <Leaderboard sheet={site.leaderboard} />
 </Layout>

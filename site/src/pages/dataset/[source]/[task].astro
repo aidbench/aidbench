@@ -1,0 +1,40 @@
+---
+/* An eval set: what its rows are, then its board, a row per detector variant with the metrics
+   its task reports. */
+import Layout from '../../../layouts/Layout.astro';
+import Facts from '../../../components/Facts.astro';
+import Leaderboard from '../../../components/Leaderboard.astro';
+import { TASK_COLUMNS } from '../../../lib/board';
+import { datasetHref, href, site, type EvalSet, type Source } from '../../../lib/data';
+import { setFacts } from '../../../lib/facts';
+
+export function getStaticPaths() {
+  return site.datasets.flatMap(({ meta, sets }) =>
+    sets.map((set) => ({
+      params: { source: meta.name, task: set.name },
+      props: { meta, set },
+    })),
+  );
+}
+
+interface Props {
+  meta: Source;
+  set: EvalSet;
+}
+
+const { meta, set } = Astro.props;
+// a board of a few columns is not as wide as the page: a number would be far from its name
+const narrow = set.board.columns.length <= 5;
+---
+
+<Layout title={set.name}>
+  <p class="trail">
+    <a href={href('dataset/')}>Datasets</a> / <a href={datasetHref(meta.name)}>{meta.name}</a>
+  </p>
+  <h1>{set.name}</h1>
+  <p class="lead">{meta.description}</p>
+  <Facts facts={setFacts(set)} />
+  <section class:list={['board', narrow && 'column']}>
+    <Leaderboard sheet={set.board} columns={TASK_COLUMNS} />
+  </section>
+</Layout>

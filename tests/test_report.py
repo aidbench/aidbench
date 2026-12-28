@@ -83,6 +83,18 @@ def test_readouts_of_other_data_are_skipped(
     assert results.is_empty()
 
 
+def test_board_ranks_by_its_lead(catalog: Catalog, results: pl.DataFrame) -> None:
+    """A task's board starts with its lead and has the best variant on top: the highest tpr,
+    but the lowest bypass."""
+    report = Report(catalog)
+    caught = report.board(results, "toy")
+    assert caught.frame.columns[2] == "tpr@1%fpr"
+    assert set(caught.keys[:2]) == {"fakes.oracle/right", "fakes.oracle/noverdict"}
+    humanized = report.board(results, "toy-ai")
+    assert humanized.frame.columns[2] == "bypass"
+    assert humanized.keys[-1] == "fakes.oracle/human"  # every AI text gets past it
+
+
 def test_both_formats_render(catalog: Catalog, results: pl.DataFrame) -> None:
     report = Report(catalog)
     console = Console(file=io.StringIO())

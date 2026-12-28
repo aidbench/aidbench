@@ -1,0 +1,39 @@
+---
+/* The datasets with results: each linked to its page. */
+import Layout from '../../layouts/Layout.astro';
+import { datasetHref, site } from '../../lib/data';
+---
+
+<Layout title="Datasets">
+  <h1>Datasets</h1>
+  <p class="lead">
+    The sources of the eval sets. A dataset has an eval set or several, each a part of its rows
+    with a board of its own.
+  </p>
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th class="name" scope="col">dataset</th>
+          <th class="text" scope="col">description</th>
+          <th scope="col">eval sets</th>
+          <th class="text" scope="col">license</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          site.datasets.map(({ meta, sets }) => (
+            <tr>
+              <th class="name" scope="row">
+                <a href={datasetHref(meta.name)}>{meta.name}</a>
+              </th>
+              <td class="text">{meta.description}</td>
+              <td>{sets.length}</td>
+              <td class="text">{meta.license}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Layout>
