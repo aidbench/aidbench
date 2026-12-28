@@ -1,4 +1,5 @@
-"""The website's data: the leaderboard and each variant's report tables, in one JSON file."""
+"""The website's data: the leaderboard, each variant's report tables and each task's board, in
+one JSON file."""
 
 from collections.abc import Mapping, Sequence
 from importlib.metadata import version as package_version
@@ -11,7 +12,9 @@ from aidbench.detector import Desc
 from aidbench.format.formatter import Formatter
 from aidbench.leaderboard import VARIANT, Leaderboard
 from aidbench.report import Report
+from aidbench.source import SourceMeta
 from aidbench.table import Cell, Table
+from aidbench.task import Task
 
 FILE = "site.json"
 
@@ -22,6 +25,8 @@ class Sheet(BaseModel, frozen=True):
     title: str
     columns: list[str]
     rows: list[list[str]]  # the first cell names the row
+    # what each row is of, the path of its page: `<detector>/<variant>` or `<source>/<task>`
+    keys: list[str]
     footer: list[str]
     note: str
 
@@ -31,6 +36,7 @@ class Sheet(BaseModel, frozen=True):
             title=table.title,
             columns=table.frame.columns,
             rows=[Sheet.text(row) for row in table.frame.rows()],
+            keys=table.keys,
             footer=Sheet.text(table.footer),
             note=table.note,
         )
@@ -40,23 +46,56 @@ class Sheet(BaseModel, frozen=True):
         return [Formatter.text(cell) for cell in cells]
 
 
-class Page(BaseModel, frozen=True):
+class Variant(BaseModel, frozen=True):
     """A detector variant: its description in the code and its report tables."""
 
     detector: str
     variant: str
     name: str  # as the leaderboard names its row
-    stale: bool  # an eval set of it was scored by another version than the code's
     # with the fields of its own class; None for a variant the code doesn't have
     desc: SerializeAsAny[Desc] | None
-    tables: list[Sheet]  # their titles without the variant
+    tables: list[Sheet]
+
+
+class EvalSet(BaseModel, frozen=True):
+    """A task of a dataset: what its rows are and its board."""
+
+    name: str
+    split: str
+    lead: str  # the metric that ranks its board
+    rows: dict[str, int]  # per class, the classes it has
+    generators: int | None  # the models of its AI rows; None when the source names none
+    board: Sheet
+
+    @staticmethod
+    def of(
+        report: Report, results: pl.DataFrame, descs: Mapping[tuple[str, str], Desc], task: Task
+    ) -> EvalSet:
+        ai = report.rows(task.name).filter(pl.col("cls") != "human")
+        models = ai.filter(pl.col("model") != "")["model"]  # a null is no model either
+        return EvalSet(
+            name=task.name,
+            split=task.split,
+            lead=task.lead.name(),
+            rows=report.counts(task.name),
+            generators=models.n_unique() if len(models) else None,
+            board=Sheet.of(report.board(results, task.name, descs)),
+        )
+
+
+class Dataset(BaseModel, frozen=True):
+    """A source and its tasks that have results."""
+
+    meta: SourceMeta
+    sets: list[EvalSet]
 
 
 class Site(BaseModel, frozen=True):
     version: str  # of the package that wrote it
     origin: str  # where the results are from; empty for a local folder
     leaderboard: Sheet
-    variants: list[Page]  # in the leaderboard's order: its row i is of variant i
+    variants: list[Variant]
+    datasets: list[Dataset]  # in the catalog's order
 
     @staticmethod
     def of(
@@ -68,30 +107,34 @@ class Site(BaseModel, frozen=True):
         """The site of a `Report.results` frame and the descriptions of its variants in the
         code, by detector and variant."""
         board = Leaderboard(results, descs)
-        pages = []
-        rows = board.frame.select(*VARIANT, "name", "stale").iter_rows()
-        for detector, variant, name, stale in rows:
-            label = f"{detector} {variant}, "  # how `Report.tables` starts a title
-            tables = report.tables(results.filter(detector=detector, variant=variant))
-            sheets = [
-                Sheet.of(table).model_copy(update={"title": table.title.removeprefix(label)})
-                for table in tables
-            ]
-            pages.append(
-                Page(
+        variants = []
+        for detector, variant, name in board.frame.select(*VARIANT, "name").iter_rows():
+            tables = report.variant(results.filter(detector=detector, variant=variant))
+            variants.append(
+                Variant(
                     detector=detector,
                     variant=variant,
                     name=name,
-                    stale=stale,
                     desc=descs.get((detector, variant)),
-                    tables=sheets,
+                    tables=[Sheet.of(table) for table in tables],
                 )
             )
+        scored = set(results["task"])
+        datasets = []
+        for source in report.catalog.sources.values():
+            sets = [
+                EvalSet.of(report, results, descs, task)
+                for owner, task in report.catalog.tasks.values()
+                if owner is source and task.name in scored
+            ]
+            if sets:
+                datasets.append(Dataset(meta=source.meta(), sets=sets))
         return Site(
             version=package_version("aidbench"),
             origin=origin,
             leaderboard=Sheet.of(board.table()),
-            variants=pages,
+            variants=variants,
+            datasets=datasets,
         )
 
     def save(self, folder: Path) -> Path:

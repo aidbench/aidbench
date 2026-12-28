@@ -1,0 +1,76 @@
+---
+/* A dataset: where it is from, then its eval sets, each linked to its board. */
+import Layout from '../../../layouts/Layout.astro';
+import Facts from '../../../components/Facts.astro';
+import { NONE } from '../../../lib/cells';
+import { evalHref, href, site, type Dataset } from '../../../lib/data';
+import { count, sourceFacts } from '../../../lib/facts';
+
+export function getStaticPaths() {
+  return site.datasets.map((dataset) => ({
+    params: { source: dataset.meta.name },
+    props: { dataset },
+  }));
+}
+
+interface Props {
+  dataset: Dataset;
+}
+
+const { meta, sets } = Astro.props.dataset;
+const CLASSES = ['human', 'edited', 'generated'];
+---
+
+<Layout title={meta.name}>
+  <p class="trail"><a href={href('dataset/')}>Datasets</a></p>
+  <h1>{meta.name}</h1>
+  <p class="lead">{meta.description}</p>
+  <Facts facts={sourceFacts(meta)} />
+  <section class="column">
+    <h2>Eval sets</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="name" scope="col">eval set</th>
+            <th class="text" scope="col">split</th>
+            {CLASSES.map((cls) => <th scope="col">{cls}</th>)}
+            <th scope="col">generators</th>
+            <th class="text" scope="col">ranked by</th>
+            <th scope="col">detectors</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            sets.map((set) => (
+              <tr>
+                <th class="name" scope="row">
+                  <a href={evalHref(`${meta.name}/${set.name}`)}>{set.name}</a>
+                </th>
+                <td class="text">{set.split}</td>
+                {CLASSES.map((cls) => (
+                  <td class:list={[!set.rows[cls] && 'none']}>
+                    {set.rows[cls] ? count(set.rows[cls]) : NONE}
+                  </td>
+                ))}
+                <td class:list={[set.generators === null && 'none']}>
+                  {set.generators === null ? NONE : count(set.generators)}
+                </td>
+                <td class="text">{set.lead}</td>
+                <td>{set.board.rows.length}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {
+    meta.citation && (
+      <section>
+        <h2>Citation</h2>
+        <pre class="citation">{meta.citation}</pre>
+      </section>
+    )
+  }
+</Layout>

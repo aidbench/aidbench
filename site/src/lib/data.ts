@@ -7,6 +7,8 @@ export interface Sheet {
   title: string;
   columns: string[];
   rows: string[][]; // the first cell names the row
+  /** what each row is of, the path of its page under `detector/` or `dataset/`; may be empty */
+  keys: string[];
   footer: string[];
   note: string;
 }
@@ -33,20 +35,48 @@ export interface Desc {
 }
 
 /** A detector variant: its description and its report tables. */
-export interface Page {
+export interface Variant {
   detector: string;
   variant: string;
   name: string; // as the leaderboard names its row
-  stale: boolean;
   desc: Desc | null; // null for a variant the code that built the site doesn't have
   tables: Sheet[];
+}
+
+/** A source as the code describes it (aidbench.source.SourceMeta). */
+export interface Source {
+  name: string;
+  description: string;
+  upstream: string; // where it is built from, as the code words it: not always one address
+  revision: string | null; // of the upstream
+  license: string;
+  citation: string; // BibTeX; may be empty
+  splits: string[];
+  snapshot: { repo: string; revision: string } | null; // its published build on HF
+}
+
+/** A task of a dataset: what its rows are and its board. */
+export interface EvalSet {
+  name: string;
+  split: string;
+  lead: string; // the metric that ranks its board
+  rows: Record<string, number>; // per class, the classes it has
+  generators: number | null; // the models of its AI rows; null when the source names none
+  board: Sheet; // a row per variant
+}
+
+/** A source and its tasks that have results. */
+export interface Dataset {
+  meta: Source;
+  sets: EvalSet[];
 }
 
 export interface Site {
   version: string;
   origin: string; // where the results are from; empty for a local folder
   leaderboard: Sheet;
-  variants: Page[]; // in the leaderboard's order: its row i is of variant i
+  variants: Variant[];
+  datasets: Dataset[];
 }
 
 const FILE = resolve(process.cwd(), 'src/data/site.json');
@@ -65,8 +95,22 @@ export function href(path: string): string {
   return `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;
 }
 
-/** The page of a variant. */
-export function pageHref(page: Page): string {
-  const segments = [page.detector, page.variant].map(encodeURIComponent);
-  return href(`detector/${segments.join('/')}/`);
+/** A row's key as a path: its segments escaped. */
+function path(key: string): string {
+  return key.split('/').map(encodeURIComponent).join('/');
+}
+
+/** The page of a variant, by the key of its rows: `<detector>/<variant>`. */
+export function variantHref(key: string): string {
+  return href(`detector/${path(key)}/`);
+}
+
+/** The board of an eval set, by the key of its rows: `<source>/<task>`. */
+export function evalHref(key: string): string {
+  return href(`dataset/${path(key)}/`);
+}
+
+/** The page of a dataset, by its source's name. */
+export function datasetHref(name: string): string {
+  return href(`dataset/${path(name)}/`);
 }

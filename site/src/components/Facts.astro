@@ -1,0 +1,22 @@
+---
+/* What a page says of its subject: a name and a text per line, the text linked when it has
+   somewhere to lead. */
+import type { Fact } from '../lib/facts';
+
+interface Props {
+  facts: Fact[];
+}
+
+const { facts } = Astro.props;
+---
+
+<dl class="facts">
+  {
+    facts.map((fact) => (
+      <div>
+        <dt>{fact.name}</dt>
+        <dd>{fact.href ? <a href={fact.href}>{fact.text}</a> : fact.text}</dd>
+      </div>
+    ))
+  }
+</dl>

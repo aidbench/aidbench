@@ -1,17 +1,17 @@
 ---
-/* The leaderboard: a row per detector variant in its place, its size, then its metrics, a
-   metric's cell tinted by its rank in its column. The first metric is the one that ranks the
-   board. */
+/* A board, the leaderboard or a task's: a row per detector variant in its place, linked to its
+   page, its size, then its metrics, a metric's cell tinted by its rank in its column. The
+   first metric is the one that ranks the board. */
 import Cell from './Cell.astro';
 import Tip from './Tip.astro';
 import { COLUMNS, ERROR, GROUPS, standings, type Shown } from '../lib/board';
 import { NONE, shown } from '../lib/cells';
-import type { Sheet } from '../lib/data';
+import { variantHref, type Sheet } from '../lib/data';
 
 interface Props {
   sheet: Sheet;
-  /** a link per row, on its name */
-  hrefs: string[];
+  /** how its columns are shown, by their names: the leaderboard's when left out */
+  columns?: Record<string, Shown>;
 }
 
 interface Column {
@@ -30,7 +30,7 @@ interface Head {
   span: number;
 }
 
-const { sheet, hrefs } = Astro.props;
+const { sheet, columns: known = COLUMNS } = Astro.props;
 
 const columns: Column[] = [];
 sheet.columns.slice(1).forEach((name, i) => {
@@ -40,9 +40,9 @@ sheet.columns.slice(1).forEach((name, i) => {
     before.error = at;
     return;
   }
-  const how: Shown | undefined = COLUMNS[name];
+  const how: Shown | undefined = known[name];
   const cells = sheet.rows.map((row) => row[at]);
-  const ranked = how && !how.plain ? standings(cells, how.lower) : [];
+  const ranked = how && !how.plain && !how.neutral ? standings(cells, how.lower) : [];
   columns.push({ name, at, how, standings: ranked, gap: false });
 });
 // the metric that ranks the board: the first column that is a result
@@ -104,7 +104,9 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                   {column.how ? (
                     <>
                       <Tip id={`about-${column.at}`} about={column.how.about}>{column.how.label}</Tip>
-                      {!column.how.plain && <span class="way">{column.how.lower ? '↓' : '↑'}</span>}
+                      {!column.how.plain && !column.how.neutral && (
+                        <span class="way">{column.how.lower ? '↓' : '↑'}</span>
+                      )}
                     </>
                   ) : (
                     column.name
@@ -122,7 +124,7 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
           <tr>
             <td class="rank">{i + 1}</td>
             <th class="name" scope="row">
-              <a href={hrefs[i]}>{row[0]}</a>
+              <a href={variantHref(sheet.keys[i])}>{row[0]}</a>
             </th>
             {columns.map((column) => {
               const text = row[column.at];

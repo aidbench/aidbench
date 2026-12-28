@@ -1,8 +1,10 @@
 ---
-/* A detector variant: where its weights are, then the tables of `aidb report`. */
+/* A detector variant: where its weights are, then the tables of `aidb report`, each eval set
+   linked to its board. */
 import Layout from '../../../layouts/Layout.astro';
+import Facts from '../../../components/Facts.astro';
 import Table from '../../../components/Table.astro';
-import { site, type Page } from '../../../lib/data';
+import { site, type Variant } from '../../../lib/data';
 import { facts } from '../../../lib/facts';
 
 export function getStaticPaths() {
@@ -13,7 +15,7 @@ export function getStaticPaths() {
 }
 
 interface Props {
-  page: Page;
+  page: Variant;
 }
 
 const { page } = Astro.props;
@@ -21,16 +23,7 @@ const { page } = Astro.props;
 
 <Layout title={page.name}>
   <h1>{page.name}</h1>
-  <dl class="facts">
-    {
-      facts(page.desc).map((fact) => (
-        <div>
-          <dt>{fact.name}</dt>
-          <dd>{fact.href ? <a href={fact.href}>{fact.text}</a> : fact.text}</dd>
-        </div>
-      ))
-    }
-  </dl>
+  <Facts facts={facts(page.desc)} />
   {
     page.tables.map((sheet) => (
       <section class="column">

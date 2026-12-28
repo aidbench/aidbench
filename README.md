@@ -173,10 +173,16 @@ card.
 
 ## Website
 
-`aidb site` writes the leaderboard and each variant's report to `site/src/data/site.json`, from
-`aidbench/results` or a local results folder, as `aidb leaderboard` reads them. The Astro project
-in `site/` renders it as static pages without scripts: the leaderboard, and a page per variant
-at `detector/<detector>/<variant>/`.
+`aidb site` writes the leaderboard, each variant's report and each task's board to
+`site/src/data/site.json`, from `aidbench/results` or a local results folder, as
+`aidb leaderboard` reads them. The Astro project in `site/` renders it as static pages without
+scripts:
+
+- the leaderboard
+- `detector/<detector>/<variant>/`: a variant's report, a row per eval set
+- `dataset/`: the datasets, and `dataset/<source>/`: where one is from and its eval sets
+- `dataset/<source>/<task>/`: an eval set's board, a row per variant, with the metrics the task
+  reports, each by the classes of its rows, ranked by the task's lead metric
 
 ```
 aidb site                       # site/src/data/site.json

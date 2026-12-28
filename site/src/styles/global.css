@@ -69,8 +69,20 @@ main,
   color: var(--link);
 }
 
+.site-header nav {
+  display: flex;
+  gap: 22px;
+}
+
 .wordmark {
   font-size: 1.25rem;
+}
+
+/* where a page is: the pages above it */
+.trail {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 main {
@@ -206,6 +218,12 @@ tfoot > tr > * {
   color: var(--muted);
 }
 
+/* a cell of words and not a number: on the left, and long ones fold */
+.text {
+  text-align: left;
+  white-space: normal;
+}
+
 /* a report table has few columns: at the page's width a number is far from its row's name */
 .column {
   max-width: 760px;
@@ -331,7 +349,21 @@ thead .sorted {
   height: 9px;
 }
 
-/* ---------- a variant's facts ---------- */
+/* an eval set's board, under its facts */
+.board {
+  margin-top: 28px;
+}
+
+.citation {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+/* ---------- a page's facts ---------- */
 
 .facts {
   display: grid;

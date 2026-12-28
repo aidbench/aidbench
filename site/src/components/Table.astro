@@ -1,8 +1,9 @@
 ---
-/* A table of a report: the first column names the rows, the others are numbers, a share shown
-   as a percentage. As the terminal does, a column's name takes a line per word. */
+/* A table of a report: the first column names the rows, each an eval set linked to its board,
+   the others are numbers, a share shown as a percentage. As the terminal does, a column's name
+   takes a line per word. */
 import Cell from './Cell.astro';
-import type { Sheet } from '../lib/data';
+import { evalHref, type Sheet } from '../lib/data';
 
 interface Props {
   sheet: Sheet;
@@ -33,10 +34,10 @@ const [corner, ...names] = sheet.columns;
     </thead>
     <tbody>
       {
-        sheet.rows.map(([name, ...cells]) => (
+        sheet.rows.map(([name, ...cells], row) => (
           <tr>
             <th class="name" scope="row">
-              {name}
+              {sheet.keys[row] ? <a href={evalHref(sheet.keys[row])}>{name}</a> : name}
             </th>
             {cells.map((cell, i) => (
               <td>
