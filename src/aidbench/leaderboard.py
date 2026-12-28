@@ -1,7 +1,10 @@
 """Detector variants side by side: a row each, a column the mean over the eval sets reporting it."""
 
+from collections.abc import Mapping
+
 import polars as pl
 
+from aidbench.detector import Desc
 from aidbench.metrics.bypass import Bypass
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.report import AUROC, FLAGGED, FOOTNOTE, STALE
@@ -12,8 +15,15 @@ VARIANT = ["detector", "variant"]
 
 
 class Leaderboard:
-    def __init__(self, results: pl.DataFrame, least: int = 100) -> None:
-        """The variants of a `Report.results` frame, ranked; a class column needs `least` rows."""
+    def __init__(
+        self,
+        results: pl.DataFrame,
+        descs: Mapping[tuple[str, str], Desc] | None = None,
+        least: int = 100,
+    ) -> None:
+        """The variants of a `Report.results` frame, ranked; a class column needs `least` rows.
+        `descs` are of the variants the code has, by detector and variant: a row has its name
+        and size from there, and without one its detector and variant, and no size."""
         scope, metric = pl.col("scope").cast(pl.String), pl.col("metric")
         ai = scope.is_in(["edited", "generated"])
         humanized = results.filter(metric == Bypass().name())[
@@ -51,9 +61,16 @@ class Leaderboard:
                 error=pl.when(whole).then((pl.col("error") ** 2).sum().sqrt() / pl.len()),
             )
         )
+        described = pl.DataFrame(
+            [(*variant, desc.name or None, desc.size) for variant, desc in (descs or {}).items()],
+            schema={**dict.fromkeys(VARIANT, pl.String), "name": pl.String, "size": pl.String},
+            orient="row",
+        )
         frame = (
             results.group_by(VARIANT)
             .agg(pl.col("stale").any())
+            .join(described, on=VARIANT, how="left")
+            .with_columns(name=pl.coalesce("name", pl.format("{} {}", *VARIANT)))
             .join(means.pivot(on="column", index=VARIANT, values="value"), on=VARIANT, how="left")
             .join(
                 means.filter(column=TPR).select(*VARIANT, pl.col("error").alias("±")),
@@ -61,7 +78,7 @@ class Leaderboard:
                 how="left",
             )
         )
-        shown = [
+        self.shown = [  # the metric columns
             name
             for name in [
                 TPR,
@@ -77,10 +94,10 @@ class Leaderboard:
             if name in frame.columns
         ]
         self.frame = (  # a row per variant, a null where it has no value
-            frame.select(*VARIANT, "stale", *shown)
+            frame.select(*VARIANT, "name", "size", "stale", *self.shown)
             .sort(VARIANT)
             .sort(
-                [name for name in [TPR, LOOSE, AUROC] if name in shown],
+                [name for name in [TPR, LOOSE, AUROC] if name in self.shown],
                 descending=True,
                 nulls_last=True,
                 maintain_order=True,
@@ -89,11 +106,13 @@ class Leaderboard:
         self.sets: dict[str, int] = dict(sets.iter_rows())  # the eval sets of each column
 
     def table(self) -> Table:
-        """A row per variant under its name and †, the sets of each column as the footer."""
-        shown = self.frame.columns[3:]
+        """A row per variant under its name and †, then its size; the sets of each column as
+        the footer."""
         mark = pl.when("stale").then(pl.lit(STALE)).otherwise(pl.lit(""))
         return Table(
-            self.frame.select(pl.format("{} {}{}", *VARIANT, mark).alias("detector"), *shown),
-            footer=["sets", *[self.sets.get(name, "") for name in shown]],
+            self.frame.select(
+                pl.format("{}{}", "name", mark).alias("detector"), "size", *self.shown
+            ),
+            footer=["sets", "", *[self.sets.get(name, "") for name in self.shown]],
             note=FOOTNOTE if self.frame["stale"].any() else "",
         )

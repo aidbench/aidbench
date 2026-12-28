@@ -4,19 +4,21 @@ logit margin `ai - human`, the scalar the card's threshold is on."""
 
 import numpy as np
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
 from aidbench.detectors.gpttrace.normalize import normalize_text
 
 
 class Gpttrace(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="v8s-1b",
             version=1,
+            name="GPTTrace v8s",
+            size="1B",
             repo="nakas/gpttrace-v8s-1b",
             revision="ac748e32ca8c90bb8858fadc427757728e27b063",
             subfolder="model",  # the full-precision weights and tokenizer of the repo
-            reference="https://huggingface.co/nakas/gpttrace-v8s-1b",
+            base="jhu-clsp/ettin-encoder-1b",
             license="CC-BY-SA-4.0",
             batch_size=64,
             mixed=False,

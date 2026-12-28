@@ -13,12 +13,14 @@ share is at least `ai_min_fraction`, else mixed. `score` is the generated share 
 assisted share, its scalar for fixed-FPR rows; `amount` is one minus the human share. A text
 that cleaning empties is all human: score and amount 0."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import torch
 from transformers import GemmaTokenizer
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.smaug.model import SmaugModel
 from aidbench.detectors.smaug.prep import (
     features,
@@ -31,7 +33,7 @@ from aidbench.detectors.smaug.prep import (
 )
 
 
-class SmaugMeta(DetectorMeta, frozen=True):
+class SmaugDesc(Desc, frozen=True):
     repo: str
     revision: str
     max_length: int  # a window with its start token
@@ -45,13 +47,22 @@ type Batch = tuple[
 
 
 class Smaug(Detector[Batch]):
-    def meta(self) -> SmaugMeta:
-        return SmaugMeta(
+    def desc(self) -> SmaugDesc:
+        return SmaugDesc(
             variant="e4b",
             version=1,
+            name="Smaug E4B",
+            size="4B",
             repo="abacusai/Smaug-AI-Text-Detector-E4B",
             revision="b8060e1fef0bf5241991cd0a4dccdfd3a4820dd9",
-            reference="https://huggingface.co/abacusai/Smaug-AI-Text-Detector-E4B",
+            base="google/gemma-4-E4B-it",
+            released=date(2026, 11, 25),
+            links=[
+                Link(
+                    kind="blog",
+                    url="https://blog.abacus.ai/blog/2026/11/24/smaug-ai-text-detector",
+                )
+            ],
             license="Apache-2.0",
             batch_size=16,  # texts per predict, and windows per forward pass
             mixed=True,
@@ -59,19 +70,19 @@ class Smaug(Detector[Batch]):
         )
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
+        desc = self.desc()
         # its config names its own classes, so `AutoTokenizer` would ask for its remote code
-        self.tokenizer = GemmaTokenizer.from_pretrained(meta.repo, revision=meta.revision)
+        self.tokenizer = GemmaTokenizer.from_pretrained(desc.repo, revision=desc.revision)
         self.model = SmaugModel.from_pretrained(
-            meta.repo, revision=meta.revision, dtype=torch.bfloat16
+            desc.repo, revision=desc.revision, dtype=torch.bfloat16
         )
         self.model.to(device).eval()
         cfg = self.model.config
         self.params = cfg.scoring_params
         if (self.params["lambda"], self.params["gamma"], self.params["l_min"]) != (0.0, 0.0, 1):
-            raise ValueError(f"{meta.repo}: its CRF and run merging are not built")
-        if meta.max_length != cfg.window_tokens:
-            raise ValueError(f"{meta.repo}: its windows are {cfg.window_tokens} tokens")
+            raise ValueError(f"{desc.repo}: its CRF and run merging are not built")
+        if desc.max_length != cfg.window_tokens:
+            raise ValueError(f"{desc.repo}: its windows are {cfg.window_tokens} tokens")
         self.step = cfg.window_step
         self.cap = cfg.max_tokens
         levels = torch.linspace(0, 1, cfg.num_share_buckets)
@@ -86,7 +97,7 @@ class Smaug(Detector[Batch]):
         ).to(device)
 
     def prepare(self, texts: list[str]) -> Batch:
-        size = self.meta().max_length - 1  # text tokens of a window
+        size = self.desc().max_length - 1  # text tokens of a window
         windows, where, widths, sentences = [], [], [], []
         for j, raw in enumerate(texts):
             text = norm_text(raw)
@@ -108,7 +119,7 @@ class Smaug(Detector[Batch]):
                 windows.append(window + window[1:])  # twice; labels are read on the second copy
                 where.append((j, start, len(window)))
         passes = []
-        step = self.meta().batch_size
+        step = self.desc().batch_size
         for first in range(0, len(windows), step):
             batch = windows[first : first + step]
             width = max(len(w) for w in batch)

@@ -1,16 +1,21 @@
 """TMR: RoBERTa-base trained on RAID, P(AI)."""
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from datetime import date
+
+from aidbench.classifier import Classifier, ClassifierDesc
 
 
 class Tmr(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="roberta-base",
             version=1,
+            name="TMR",
+            size="125M",
             repo="Oxidane/tmr-ai-text-detector",
             revision="0ceddea903015ef99cbaa040a4d8a216aed9c683",
-            reference="https://huggingface.co/Oxidane/tmr-ai-text-detector",
+            base="FacebookAI/roberta-base",
+            released=date(2026, 2, 23),
             license="MIT",
             batch_size=128,
             mixed=False,

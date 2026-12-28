@@ -1,16 +1,21 @@
 """rasbt's AI text detector: ModernBERT-base fine-tuned on rasbt/human-vs-ai-50k, P(AI)."""
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from datetime import date
+
+from aidbench.classifier import Classifier, ClassifierDesc
 
 
 class ModernBert(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="modernbert",
             version=1,
+            name="rasbt ModernBERT",
+            size="149M",
             repo="rasbt/ai-text-detector-modernbert",
             revision="a6efd4bf6ecd852f332b2569ae0f98cae13b7985",
-            reference="https://huggingface.co/rasbt/ai-text-detector-modernbert",
+            base="answerdotai/ModernBERT-base",
+            released=date(2026, 8, 11),
             license="Apache-2.0",
             batch_size=16,  # 16 x 8,192 tokens fits
             mixed=False,

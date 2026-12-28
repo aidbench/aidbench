@@ -21,6 +21,7 @@ and a text its preprocessing leaves no passage of is one passage, typography nor
 human."""
 
 from abc import abstractmethod
+from datetime import date
 from types import ModuleType
 
 import numpy as np
@@ -29,13 +30,14 @@ import torch
 from torch.nn import functional as F
 from transformers import PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 
 EMPTY = 0.0  # the score and amount of a text with no tokens
 VERDICTS = {"Human": "human", "Mixed": "mixed", "AI": "ai"}
+LINKS = [Link(kind="report", url="https://anagram.cal-data-audit.org/")]  # of both models
 
 
-class AnagramMeta(DetectorMeta, frozen=True):
+class AnagramDesc(Desc, frozen=True):
     repo: str
     revision: str  # the commit of the model's branch
     max_length: int  # tokens per passage, our cap (its runtime has none)
@@ -44,15 +46,15 @@ class AnagramMeta(DetectorMeta, frozen=True):
 
 class Anagram(Detector[tuple[dict[str, np.ndarray], int]]):
     @abstractmethod
-    def meta(self) -> AnagramMeta: ...
+    def desc(self) -> AnagramDesc: ...
 
     def load(self, device: torch.device) -> None:
         from aidbench.detectors.anagram.runtime import inference
 
-        meta = self.meta()
+        desc = self.desc()
         self.inference: ModuleType = inference
         self.runtime = inference.Detector(
-            meta.repo, str(device), meta.window_batch, revision=meta.revision
+            desc.repo, str(device), desc.window_batch, revision=desc.revision
         )
         self.tokenizer: PreTrainedTokenizerBase = self.runtime.tokenizer  # ty: ignore[invalid-assignment]
 
@@ -67,7 +69,7 @@ class Anagram(Detector[tuple[dict[str, np.ndarray], int]]):
     def prepare(self, texts: list[str]) -> tuple[dict[str, np.ndarray], int]:
         """Every passage's ids in one row; per passage its text's row and token bounds; per token
         its sentence, and the characters and non-space characters it labels; the count of texts."""
-        meta = self.meta()
+        desc = self.desc()
         ids, passages, sentence, owned, solid = [], [], [], [], []
         start = 0
         for row, text in enumerate(texts):
@@ -80,8 +82,8 @@ class Anagram(Detector[tuple[dict[str, np.ndarray], int]]):
                     truncation=False,
                 )
                 offsets = np.asarray(enc["offset_mapping"], np.int64).reshape(-1, 2)
-                if len(offsets) > meta.max_length:
-                    offsets = offsets[: meta.max_length]
+                if len(offsets) > desc.max_length:
+                    offsets = offsets[: desc.max_length]
                     passage = passage[: offsets[-1, 1]]
                 n = len(offsets)
                 if not n:
@@ -121,7 +123,7 @@ class Anagram(Detector[tuple[dict[str, np.ndarray], int]]):
         n = len(ids)
         tok, seg = np.zeros((n, 3), np.float32), np.zeros((n, 3), np.float32)
         count, mix, mix_weight = (np.zeros(n, np.float32) for _ in range(3))
-        step = self.meta().window_batch
+        step = self.desc().window_batch
         for k in range(0, len(windows), step):
             batch = windows[k : k + step]
             hidden, pooled = self.runtime._encode_windows(ids, batch)
@@ -174,13 +176,17 @@ class Anagram(Detector[tuple[dict[str, np.ndarray], int]]):
 
 
 class Anagram04b(Anagram):
-    def meta(self) -> AnagramMeta:
-        return AnagramMeta(
+    def desc(self) -> AnagramDesc:
+        return AnagramDesc(
             variant="0.4b",
             version=1,
+            name="Anagram 0.4B",
+            size="0.4B",
             repo="cal-data-audit/anagram-detector",
             revision="68493e3c88e4ff439c3d73a3d28a55f0ba00657c",  # 2026-11-28-400m-ettin_research
-            reference="https://huggingface.co/cal-data-audit/anagram-detector",
+            base="jhu-clsp/ettin-encoder-400m",
+            released=date(2026, 12, 17),
+            links=LINKS,
             license="none stated",
             batch_size=64,
             mixed=True,
@@ -190,13 +196,17 @@ class Anagram04b(Anagram):
 
 
 class Anagram08b(Anagram):
-    def meta(self) -> AnagramMeta:
-        return AnagramMeta(
+    def desc(self) -> AnagramDesc:
+        return AnagramDesc(
             variant="0.8b",
             version=1,
+            name="Anagram 0.8B",
+            size="0.8B",
             repo="cal-data-audit/anagram-detector",
             revision="6d06a7d82b291b8aea67d1bafd844981b0945857",  # 2026-11-28-0.8b-qwen3.5_research
-            reference="https://huggingface.co/cal-data-audit/anagram-detector",
+            base="Qwen/Qwen3.5-0.8B-Base",
+            released=date(2026, 12, 17),
+            links=LINKS,
             license="none stated",
             batch_size=64,
             mixed=True,

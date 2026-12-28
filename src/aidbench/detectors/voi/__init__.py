@@ -7,37 +7,38 @@ Its verdict is the bands of its `bands.json`, the labels it was trained against:
 `flag_min`, is not used."""
 
 from abc import abstractmethod
+from datetime import date
 
 import polars as pl
 import torch
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
 from aidbench.detectors.voi.text import ascii_typography, blank_code_blocks
 
 
-class VoiMeta(ClassifierMeta, frozen=True):
+class VoiDesc(ClassifierDesc, frozen=True):
     human_max: float  # a score below it says human
     generated_min: float  # a score at or above it says ai; between the two, mixed
 
 
 class Voi(Classifier):
     @abstractmethod
-    def meta(self) -> VoiMeta: ...
+    def desc(self) -> VoiDesc: ...
 
     def clean(self, text: str) -> str:
         return blank_code_blocks(ascii_typography(text))
 
     def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
-        meta = self.meta()
+        desc = self.desc()
         score = pl.col("score")
         return (
             super()
             .predict(batch)
             .with_columns(
                 amount=score,
-                verdict=pl.when(score < meta.human_max)
+                verdict=pl.when(score < desc.human_max)
                 .then(pl.lit("human"))
-                .when(score >= meta.generated_min)
+                .when(score >= desc.generated_min)
                 .then(pl.lit("ai"))
                 .otherwise(pl.lit("mixed")),
             )
@@ -45,13 +46,16 @@ class Voi(Classifier):
 
 
 class Voi4b(Voi):
-    def meta(self) -> VoiMeta:
-        return VoiMeta(
+    def desc(self) -> VoiDesc:
+        return VoiDesc(
             variant="4b",
             version=1,
+            name="voi-slop-detect 4B",
+            size="4B",
             repo="VoightKampffLabs/voi-slop-detect-4B",
             revision="2d90d6364b6ea8686479ce8e3bb6237fec064c7d",
-            reference="https://huggingface.co/VoightKampffLabs/voi-slop-detect-4B",
+            base="Qwen/Qwen3.5-4B",
+            released=date(2026, 11, 11),
             license="Apache-2.0",
             batch_size=32,
             mixed=True,
@@ -67,13 +71,16 @@ class Voi4b(Voi):
 
 
 class Voi380m(Voi):
-    def meta(self) -> VoiMeta:
-        return VoiMeta(
+    def desc(self) -> VoiDesc:
+        return VoiDesc(
             variant="380m",
             version=1,
+            name="voi-slop-detect 380M",
+            size="380M",
             repo="VoightKampffLabs/voi-slop-detect-380M",
             revision="a109d591b8b62541f362d873765900380b2bd0ea",
-            reference="https://huggingface.co/VoightKampffLabs/voi-slop-detect-380M",
+            base="dmis-lab/UltraBERT-380M",
+            released=date(2026, 11, 17),
             license="Apache-2.0",
             batch_size=64,
             mixed=True,

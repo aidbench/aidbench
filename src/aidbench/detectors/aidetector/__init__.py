@@ -7,13 +7,15 @@ Assisted or Generated (its OpAI-Bench readout). Its code has no document verdict
 at `cut` or above, the rule its card scores VUB by (60%). A blank text, which its runner refuses,
 scores `EMPTY`, human."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import torch
 from torch.nn import functional as F
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector
 from aidbench.detectors.aidetector.model import Ginger
 
 POSITIONS = 65_536  # padded positions per forward pass, the batch budget of its GPU runner
@@ -21,7 +23,7 @@ HUMAN = 0  # labels: Human, Assisted, Generated
 EMPTY = 0.0  # the score and amount of a blank text
 
 
-class AiDetectorMeta(DetectorMeta, frozen=True):
+class AiDetectorDesc(Desc, frozen=True):
     repo: str
     revision: str
     tokenizer: str  # the base model's, which the repo does not ship
@@ -32,13 +34,16 @@ class AiDetectorMeta(DetectorMeta, frozen=True):
 
 
 class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
-    def meta(self) -> AiDetectorMeta:
-        return AiDetectorMeta(
+    def desc(self) -> AiDetectorDesc:
+        return AiDetectorDesc(
             variant="0.8b",
             version=1,
+            name="AI Detector 0.8B",
+            size="0.8B",
             repo="matthewagi/AI-Detector-0.8B",
             revision="7acaf565f8a72962de3a77a9d199f8d5788348b8",
-            reference="https://huggingface.co/matthewagi/AI-Detector-0.8B",
+            base="Qwen/Qwen3.5-0.8B",
+            released=date(2026, 11, 25),
             license="CC-BY-NC-SA-4.0",
             batch_size=32,
             mixed=False,
@@ -50,21 +55,21 @@ class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
         )
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
+        desc = self.desc()
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.tokenizer, revision=meta.tokenizer_revision
+            desc.tokenizer, revision=desc.tokenizer_revision
         )
-        self.model = Ginger.load(meta.repo, meta.revision, device)
+        self.model = Ginger.load(desc.repo, desc.revision, device)
 
     def prepare(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """The padded ids of each text's copies, its tokens' characters and its length."""
-        meta = self.meta()
+        desc = self.desc()
         enc = self.tokenizer(
             texts,
             add_special_tokens=False,
             return_offsets_mapping=True,
             truncation=True,
-            max_length=meta.max_length,
+            max_length=desc.max_length,
             verbose=False,
         )
         ids = [
@@ -72,16 +77,16 @@ class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
         ]
         lengths = torch.tensor([len(row) for row in ids])
         longest = max(int(lengths.max()), 1)
-        batch = torch.full((len(ids), longest * meta.copies), self.tokenizer.eos_token_id)
+        batch = torch.full((len(ids), longest * desc.copies), self.tokenizer.eos_token_id)
         chars = torch.zeros(len(ids), longest)
         for j, (row, spans) in enumerate(zip(ids, enc["offset_mapping"], strict=True)):
-            batch[j, : len(row) * meta.copies] = torch.tensor(row * meta.copies)
+            batch[j, : len(row) * desc.copies] = torch.tensor(row * desc.copies)
             spans = spans[: len(row)]
             chars[j, : len(row)] = torch.tensor([end - b for b, end in spans], dtype=torch.float)
         return batch, chars, lengths
 
     def predict(self, batch: tuple[torch.Tensor, torch.Tensor, torch.Tensor]) -> pl.DataFrame:
-        meta = self.meta()
+        desc = self.desc()
         ids, chars, lengths = batch
         score, ai = np.full(len(ids), EMPTY), np.full(len(ids), EMPTY)
         real = torch.nonzero(lengths > 0).squeeze(1)
@@ -90,7 +95,7 @@ class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
             n = lengths[part]
             tokens = int(n.max())
             with torch.inference_mode():
-                logits = self.model(ids[part, : tokens * meta.copies], n, meta.copies)
+                logits = self.model(ids[part, : tokens * desc.copies], n, desc.copies)
             seen = torch.arange(tokens, device=n.device) < n[:, None]
             human = logits.softmax(-1)[..., HUMAN].double()
             rows = part.cpu().numpy()
@@ -100,5 +105,5 @@ class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
             share = (labels * weight[..., None]).sum(1) / weight.sum(1, keepdim=True)
             ai[rows] = (1 - share[:, HUMAN]).cpu().numpy()
         return pl.DataFrame({"score": score, "amount": ai}).with_columns(
-            verdict=self.binary(pl.col("amount") >= meta.cut)
+            verdict=self.binary(pl.col("amount") >= desc.cut)
         )

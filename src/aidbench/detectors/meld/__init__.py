@@ -1,27 +1,32 @@
 """MELD v9.1 (anonymous review repo): Ettin-1B with a prototype head scoring every token, a
 text's score the mean of its top tokens'. AI above the 1% FPR cut of its `meld_config.json`."""
 
+from datetime import date
+
 import polars as pl
 import torch
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector
 from aidbench.detectors.meld.model import Scorer, Windows
 
 
-class MeldMeta(DetectorMeta, frozen=True):
+class MeldDesc(Desc, frozen=True):
     repo: str
     revision: str
     max_length: int  # tokens of a window with CLS and SEP; windows do not overlap
 
 
 class Meld(Detector[Windows]):
-    def meta(self) -> MeldMeta:
-        return MeldMeta(
+    def desc(self) -> MeldDesc:
+        return MeldDesc(
             variant="v9.1",
             version=1,
+            name="MELD v9.1",
+            size="1B",
             repo="anon-review-meld-2026/meld",
             revision="1f6b099630b909a11fb9257f682c1eb41ba1f183",
-            reference="https://huggingface.co/anon-review-meld-2026/meld",
+            base="jhu-clsp/ettin-encoder-1b",
+            released=date(2026, 11, 30),
             license="MIT",
             batch_size=16,  # texts per predict, and windows per forward pass
             mixed=False,
@@ -29,8 +34,8 @@ class Meld(Detector[Windows]):
         )
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
-        self.scorer = Scorer(meta.repo, meta.revision, meta.max_length, meta.batch_size, device)
+        desc = self.desc()
+        self.scorer = Scorer(desc.repo, desc.revision, desc.max_length, desc.batch_size, device)
 
     def prepare(self, texts: list[str]) -> Windows:
         return self.scorer.prepare(texts)

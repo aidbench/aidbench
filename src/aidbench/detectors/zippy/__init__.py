@@ -3,22 +3,23 @@
 import polars as pl
 import torch
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 
 
-class ZippyMeta(DetectorMeta, frozen=True):
+class ZippyDesc(Desc, frozen=True):
     preset: int  # of LZMA
     chunk_size: int  # chars per scored chunk
 
 
 class Zippy(Detector[list[float]]):
-    def meta(self) -> ZippyMeta:
-        return ZippyMeta(
+    def desc(self) -> ZippyDesc:
+        return ZippyDesc(
             variant="lzma",
             version=2,
+            name="ZipPy",
             repo=None,
             revision=None,
-            reference="https://pypi.org/project/thinkst-zippy/0.1.3/",
+            links=[Link(kind="code", url="https://pypi.org/project/thinkst-zippy/0.1.3/")],
             license="MIT",
             batch_size=256,
             mixed=False,
@@ -30,8 +31,8 @@ class Zippy(Detector[list[float]]):
         """Ignores `device`: the loader processes compress the chunks."""
         from aidbench.detectors.zippy.model import Scorer
 
-        meta = self.meta()
-        self.scorer = Scorer(meta.preset, meta.chunk_size)
+        desc = self.desc()
+        self.scorer = Scorer(desc.preset, desc.chunk_size)
 
     def prepare(self, texts: list[str]) -> list[float]:
         return [self.scorer.score(text) for text in texts]

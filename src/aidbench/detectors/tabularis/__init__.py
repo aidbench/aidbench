@@ -4,8 +4,9 @@ under bf16 autocast."""
 
 import re
 import unicodedata
+from datetime import date
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
 
 ZERO_WIDTH = re.compile(
     "[\N{ZERO WIDTH SPACE}-\N{RIGHT-TO-LEFT MARK}\N{WORD JOINER}"
@@ -15,13 +16,16 @@ SPACES = re.compile(r"\s+")
 
 
 class Tabularis(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="modernbert-base",
             version=1,
+            name="Tabularis R1.1",
+            size="149M",
             repo="tabularisai/ai-text-detection",
             revision="4bf4a146a66df346e5b54e4b5ebda3fee1a19a86",
-            reference="https://huggingface.co/tabularisai/ai-text-detection",
+            base="answerdotai/ModernBERT-base",
+            released=date(2026, 5, 20),
             license="MIT",
             batch_size=128,
             mixed=False,

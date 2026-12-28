@@ -1,4 +1,5 @@
-/* What a variant's page says of its detector, from the meta that scored its results. */
+/* What a variant's page says of its detector, from its description in the code. */
+import type { Desc } from './data';
 
 export interface Fact {
   name: string;
@@ -8,30 +9,28 @@ export interface Fact {
 
 const HUB = 'https://huggingface.co';
 
-/** Weights, base model, reference and license: each only when the meta has it. */
-export function facts(meta: Record<string, unknown>): Fact[] {
-  const text = (key: string): string => (typeof meta[key] === 'string' ? meta[key] : '');
-  const at = (repo: string, revision: string): Fact => ({
-    name: '',
+/** A model on the hub, at a revision when it is pinned. */
+function at(name: string, repo: string, revision?: string | null): Fact {
+  return {
+    name,
     text: revision ? `${repo}@${revision.slice(0, 7)}` : repo,
     href: revision ? `${HUB}/${repo}/tree/${revision}` : `${HUB}/${repo}`,
-  });
+  };
+}
+
+/** Weights, base model, size, release day and license, then its papers, reports, posts and
+    code: each only when the description has it. None for a variant without a description. */
+export function facts(desc: Desc | null): Fact[] {
+  if (!desc) return [];
   const found: Fact[] = [];
-  const repo = text('repo');
-  if (repo) found.push({ ...at(repo, text('revision')), name: 'weights' });
-  const base = text('base');
-  if (base) found.push({ ...at(base, text('base_revision')), name: 'base model' });
-  const reference = text('reference');
-  if (reference && reference !== `${HUB}/${repo}`) {
-    // a model card at the weights' own address says nothing the weights link doesn't
-    const link = /^https?:\/\//.test(reference);
-    found.push({
-      name: 'reference',
-      text: reference.replace(/^https?:\/\//, ''),
-      href: link ? reference : undefined,
-    });
+  if (desc.repo) found.push(at('weights', desc.repo, desc.revision));
+  if (desc.base) found.push(at('base model', desc.base, desc.base_revision));
+  if (desc.size) found.push({ name: 'size', text: desc.size });
+  if (desc.released) found.push({ name: 'released', text: desc.released });
+  if (desc.license) found.push({ name: 'license', text: desc.license });
+  for (const link of desc.links) {
+    const text = link.title || link.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    found.push({ name: link.kind, text, href: link.url });
   }
-  const license = text('license');
-  if (license) found.push({ name: 'license', text: license });
   return found;
 }

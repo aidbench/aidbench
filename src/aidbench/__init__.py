@@ -1,7 +1,7 @@
 """AI-generated text detection benchmark: eval sets, tasks, a runner and a report."""
 
 from aidbench.catalog import Catalog
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link, Metadata
 from aidbench.errors import AidbError
 from aidbench.format.formatter import Formatter
 from aidbench.format.markdown import Markdown
@@ -21,12 +21,14 @@ from aidbench.task import Task
 __all__ = [
     "AidbError",
     "Catalog",
+    "Desc",
     "Detector",
-    "DetectorMeta",
     "Formatter",
     "Leaderboard",
+    "Link",
     "Local",
     "Markdown",
+    "Metadata",
     "Metric",
     "Readouts",
     "Report",

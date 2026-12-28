@@ -17,6 +17,7 @@ tokens scores `EMPTY` and has no verdict: its server never scores one."""
 
 import json
 import math
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -24,7 +25,7 @@ import torch
 from huggingface_hub import hf_hub_download
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.authentic.prep import canonical3
 
 WINDOWS = 16  # windows per forward pass, its `predict_windowed` batch
@@ -32,7 +33,7 @@ MIXED_INVOLVEMENT = 0.5  # an AI flag below this involvement is mixed
 EMPTY = 0.0  # the score of a text with no tokens
 
 
-class AuthenticMeta(DetectorMeta, frozen=True):
+class AuthenticDesc(Desc, frozen=True):
     repo: str
     revision: str
     base: str  # the backbone under its LoRA, not in its repo
@@ -47,15 +48,18 @@ type Batch = tuple[list[tuple[torch.Tensor, torch.Tensor]], list[int], list[int]
 
 
 class Authentic(Detector[Batch]):
-    def meta(self) -> AuthenticMeta:
-        return AuthenticMeta(
+    def desc(self) -> AuthenticDesc:
+        return AuthenticDesc(
             variant="2b",
             version=2,
+            name="Authentic v1",
+            size="2B",
             repo="mattneligeorge/authentic-v1",
             revision="062f2552a5470eadcc39f8ba31fb0e5db0ddbae4",
             base="Qwen/Qwen3.5-2B-Base",
             base_revision="b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
-            reference="https://huggingface.co/mattneligeorge/authentic-v1",
+            released=date(2026, 12, 16),
+            links=[Link(kind="code", url="https://github.com/mrgeorge/authentic")],
             license="CC-BY-NC-SA-4.0",
             batch_size=16,
             mixed=True,
@@ -67,46 +71,46 @@ class Authentic(Detector[Batch]):
     def load(self, device: torch.device) -> None:
         from aidbench.detectors.authentic.model import AuthenticModel  # it imports peft
 
-        meta = self.meta()
+        desc = self.desc()
         cfg = json.loads(
-            open(hf_hub_download(meta.repo, "config.json", revision=meta.revision)).read()
+            open(hf_hub_download(desc.repo, "config.json", revision=desc.revision)).read()
         )
         if (cfg["backbone"], cfg["max_tokens"], cfg["normalize"]) != (
-            meta.base,
-            meta.window,
+            desc.base,
+            desc.window,
             "canon-2",
         ):
             raise ValueError(
-                f"{meta.repo}: trained on {cfg['backbone']}, {cfg['max_tokens']} tokens"
+                f"{desc.repo}: trained on {cfg['backbone']}, {cfg['max_tokens']} tokens"
             )
         if not cfg["surprisal"] or cfg["involvement"] != "single":
-            raise ValueError(f"{meta.repo}: only its surprisal, single-involvement run is built")
-        path = hf_hub_download(meta.repo, "calibration.json", revision=meta.revision)
+            raise ValueError(f"{desc.repo}: only its surprisal, single-involvement run is built")
+        path = hf_hub_download(desc.repo, "calibration.json", revision=desc.revision)
         calibration = json.loads(open(path).read())
-        want = f"max over {meta.window}-token windows, stride {meta.stride}"
+        want = f"max over {desc.window}-token windows, stride {desc.stride}"
         if calibration["aggregation"]["250"] != want:
-            raise ValueError(f"{meta.repo}: its bands are fitted on {calibration['aggregation']}")
+            raise ValueError(f"{desc.repo}: its bands are fitted on {calibration['aggregation']}")
         self.buckets = sorted(calibration["buckets"], key=lambda b: b["min_words"])
-        if self.buckets[0]["min_words"] != meta.min_words:
+        if self.buckets[0]["min_words"] != desc.min_words:
             raise ValueError(
-                f"{meta.repo}: its first bucket is {self.buckets[0]['min_words']} words"
+                f"{desc.repo}: its first bucket is {self.buckets[0]['min_words']} words"
             )
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.base, revision=meta.base_revision
+            desc.base, revision=desc.base_revision
         )
         self.model = AuthenticModel.load(
-            meta.repo, meta.revision, meta.base, meta.base_revision, 2.0, device
+            desc.repo, desc.revision, desc.base, desc.base_revision, 2.0, device
         )
 
     def windows(self, n: int) -> list[tuple[int, int]]:
         """[start, end) token windows: every `stride` tokens, the last one flush with the end."""
-        size, stride = self.meta().window, self.meta().stride
+        size, stride = self.desc().window, self.desc().stride
         if n <= size:
             return [(0, n)]
         return [(s, s + size) for s in [*range(0, n - size, stride), n - size]]
 
     def verdict(self, p: float, involvement: float, words: int) -> str | None:
-        if words < self.meta().min_words:
+        if words < self.desc().min_words:
             return None
         bucket = [b for b in self.buckets if b["min_words"] <= words][-1]
         q = min(max(p, 1e-7), 1 - 1e-7)

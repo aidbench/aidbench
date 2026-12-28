@@ -11,13 +11,15 @@ text, the path of its card's numbers:
 ai at `cut` or above (its `>=`), else human. No `amount`: no code of its defines the card's AI
 share. A text with no tokens scores `EMPTY`, as in its code."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import torch
 from huggingface_hub import hf_hub_download
 from transformers import AutoModelForTokenClassification, AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.spotext.prep import (
     STRIDE,
     WIN,
@@ -32,7 +34,7 @@ WINDOWS = 32  # windows per forward pass, its default batch
 EMPTY = 0.0  # the score of a text with no tokens
 
 
-class SpotextMeta(DetectorMeta, frozen=True):
+class SpotextDesc(Desc, frozen=True):
     repo: str
     revision: str
     cut: float  # a score at or above it says ai
@@ -44,13 +46,20 @@ type Batch = tuple[list[tuple[torch.Tensor, torch.Tensor]], np.ndarray, list[int
 
 
 class Spotext(Detector[Batch]):
-    def meta(self) -> SpotextMeta:
-        return SpotextMeta(
+    def desc(self) -> SpotextDesc:
+        return SpotextDesc(
             variant="4b",
             version=1,
+            name="Spotext 4B",
+            size="4B",
             repo="gitcommit90/spotext",
             revision="16532b1deb617d30040ff1bbdea333784a20d77b",
-            reference="https://huggingface.co/gitcommit90/spotext",
+            base="Qwen/Qwen3-4B-Instruct-2507",
+            released=date(2026, 12, 14),
+            links=[
+                Link(kind="report", url="https://huggingface.co/spaces/gitcommit90/spotext"),
+                Link(kind="code", url="https://github.com/Public-Bytes/spotext"),
+            ],
             license="Apache-2.0",
             batch_size=8,  # its longest texts' token states overflow 32 GB at 32 rows
             mixed=False,
@@ -58,17 +67,17 @@ class Spotext(Detector[Batch]):
         )
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
+        desc = self.desc()
         self.device = device
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision
+            desc.repo, revision=desc.revision
         )
-        path = hf_hub_download(meta.repo, PROBE, revision=meta.revision)
+        path = hf_hub_download(desc.repo, PROBE, revision=desc.revision)
         # tensors only; its own loader unpickles with weights_only=False
         probe = torch.load(path, map_location="cpu", weights_only=True)
         self.probe = {k: probe[k].float().to(device) for k in ("mu", "sd", "W", "b")}
         model = AutoModelForTokenClassification.from_pretrained(
-            meta.repo, revision=meta.revision, dtype=torch.bfloat16
+            desc.repo, revision=desc.revision, dtype=torch.bfloat16
         )
         model.to(device).eval()
         self.backbone = model.model
@@ -130,7 +139,7 @@ class Spotext(Detector[Batch]):
                     score.append(EMPTY)
                     continue
                 score.append(document_score(h.float(), self.w_head, self.b_head, self.probe))
-        ai = pl.col("score") >= self.meta().cut
+        ai = pl.col("score") >= self.desc().cut
         return pl.DataFrame({"score": score}, schema={"score": pl.Float64}).with_columns(
             verdict=self.binary(ai)
         )

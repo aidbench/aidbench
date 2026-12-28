@@ -1,16 +1,30 @@
 """RADAR (Hu et al., NeurIPS 2023): RoBERTa-large trained against a Vicuna-7B paraphraser, P(AI)."""
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from datetime import date
+
+from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 
 class Radar(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="vicuna-7b",
             version=1,
+            name="RADAR",
+            size="355M",
             repo="TrustSafeAI/RADAR-Vicuna-7B",
             revision="4ff1f23a69a36aa1df47b0933be6279f1b896c9b",
-            reference="https://huggingface.co/TrustSafeAI/RADAR-Vicuna-7B",
+            base="FacebookAI/roberta-large",
+            released=date(2023, 11, 7),
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2307.03838",
+                    title="Hu et al., NeurIPS 2023",
+                ),
+                Link(kind="blog", url="https://research.ibm.com/blog/AI-forensics-attribution"),
+            ],
             license="non-commercial",
             batch_size=64,
             mixed=False,

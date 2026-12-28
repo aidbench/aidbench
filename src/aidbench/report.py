@@ -1,12 +1,11 @@
 """The results of detector variants on tasks: one frame, shown as tables with a row per eval set."""
 
-import json
 import logging
 
 import polars as pl
 
 from aidbench.catalog import Catalog
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Detector
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
@@ -48,7 +47,7 @@ class Report:
         of a variant not among them are skipped, those of another version are `stale`."""
         current = None
         if detectors is not None:
-            current = {(d.name(), d.meta().variant): d.meta().version for d in detectors}
+            current = {(d.name(), d.desc().variant): d.desc().version for d in detectors}
         on: dict[tuple[str, str], list[str]] = {}  # the tasks on each split
         for name in tasks or list(self.catalog.tasks):
             source, task = self.catalog.task(name)
@@ -56,7 +55,7 @@ class Report:
         latest = {
             (r.stamp.detector, r.stamp.variant, r.stamp.source, r.stamp.split): r for r in readouts
         }
-        versions: dict[str, set[str]] = {}  # of each variant's readouts
+        versions: dict[str, set[int]] = {}  # of each variant's readouts
         parts = []
         for found in latest.values():
             stamp, key = found.stamp, (found.stamp.source, found.stamp.split)
@@ -66,7 +65,7 @@ class Report:
                     log.warning(f"{label}: no such detector variant in the code; skipped")
                 versions[label] = set()
                 continue
-            versions.setdefault(label, set()).add(json.dumps(stamp.version))
+            versions.setdefault(label, set()).add(stamp.version)
             if key not in on:
                 continue
             rows = {name: self.rows(name) for name in on[key]}  # loads the split
@@ -77,10 +76,9 @@ class Report:
             if reason is not None:
                 log.warning(f"{label} {'/'.join(key)}: {reason}; skipped, rerun it")
                 continue
-            meta = DetectorMeta.model_validate(stamp.meta)
             old = current is not None and stamp.version != current[stamp.detector, stamp.variant]
             for name, kept in rows.items():
-                results = self.catalog.task(name)[1].evaluate(kept, found.frame, meta)
+                results = self.catalog.task(name)[1].evaluate(kept, found.frame, stamp.metadata)
                 labels = {"task": name, "detector": stamp.detector, "variant": stamp.variant}
                 parts.append(
                     results.select(

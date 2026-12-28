@@ -74,7 +74,8 @@ def test_report_without_a_verdict(results: Path) -> None:
 def test_report_of_several_detectors(results: Path, tmp_path: Path) -> None:
     for found in Readouts.scan(results / ORACLE / "right"):
         found.save(tmp_path)
-        other = found.stamp.model_copy(update={"detector": "other"})
+        theirs = found.stamp.metadata.model_copy(update={"detector": "other"})
+        other = found.stamp.model_copy(update={"metadata": theirs})
         Readouts(stamp=other, frame=found.frame).save(tmp_path)
     result = CliRunner().invoke(app, ["report", str(tmp_path), *SOURCES])
     assert result.exit_code == 1
@@ -82,22 +83,26 @@ def test_report_of_several_detectors(results: Path, tmp_path: Path) -> None:
 
 
 def test_leaderboard(results: Path, tmp_path: Path) -> None:
-    """A row per variant, the best first; a dash where a variant has no verdict."""
+    """A row per variant, the best first; a dash where a variant has no verdict. A variant is
+    named and sized as its description says, and by its detector and variant without a name."""
     args = ["leaderboard", str(results), *SOURCES, "--format", "markdown", "--out", str(tmp_path)]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 0, result.output
-    # tpr@1%fpr and its error, tpr@5%fpr, auroc, then the flagged humans, AI and humanized AI
+    # the size, tpr@1%fpr and its error, tpr@5%fpr, auroc, then the flagged humans, AI and
+    # humanized AI
     assert (
-        "| fakes.oracle right | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 |"
+        "| fakes.oracle right | — | 1.000 | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 |"
         in result.output
     )
-    assert "| fakes.oracle noverdict | 1.000 | 0.000 | 1.000 | 1.000 | — | — | — |" in result.output
     assert (
-        "| fakes.oracle ai | 0.000 | 0.000 | 0.000 | 0.500 | 1.000 | 1.000 | 1.000 |"
+        "| fakes.oracle noverdict | — | 1.000 | 0.000 | 1.000 | 1.000 | — | — | — |"
         in result.output
     )
-    assert result.output.index("oracle right") < result.output.index("oracle ai")
-    assert "| sets | 1 |  | 1 | 1 | 1 | 1 | 1 |" in result.output
+    assert (
+        "| Calls AI | 1B | 0.000 | 0.000 | 0.000 | 0.500 | 1.000 | 1.000 | 1.000 |" in result.output
+    )
+    assert result.output.index("oracle right") < result.output.index("Calls AI")
+    assert "| sets |  | 1 |  | 1 | 1 | 1 | 1 | 1 |" in result.output
     rows = json.loads((tmp_path / "leaderboard.json").read_text())
     assert {row["variant"]: row["auroc"] for row in rows}["human"] == pytest.approx(0.5)
 

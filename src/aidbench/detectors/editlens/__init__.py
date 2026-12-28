@@ -3,6 +3,7 @@
 score and the amount. The authors ship no verdict."""
 
 import re
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -10,10 +11,15 @@ import torch
 from torch import nn
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 BOILERPLATE = ("Sure", "Here", "Abstract", "Title", "I'm happy to help", "Certainly")
 BUCKETS = 4  # of both heads: 0 is human, the last one AI
+LINKS = [  # of both models
+    Link(kind="paper", url="https://arxiv.org/abs/2510.03154", title="Thai et al., ICLR 2026"),
+    Link(kind="code", url="https://github.com/pangramlabs/EditLens"),
+]
 
 
 class EditLens(Classifier):
@@ -40,13 +46,17 @@ class EditLens(Classifier):
 
 
 class EditLensRoberta(EditLens):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="roberta-large",
             version=1,
+            name="EditLens RoBERTa-large",
+            size="355M",
             repo="pangram/editlens_roberta-large",
             revision="f93e1ace74528cfb48f337ab2fe946fb71a728cb",
-            reference="https://huggingface.co/pangram/editlens_roberta-large",
+            base="FacebookAI/roberta-large",
+            released=date(2026, 3, 21),
+            links=LINKS,
             license="CC-BY-NC-SA-4.0",
             batch_size=64,
             mixed=False,
@@ -59,7 +69,7 @@ class EditLensRoberta(EditLens):
         )
 
 
-class AdapterMeta(ClassifierMeta, frozen=True):
+class AdapterDesc(ClassifierDesc, frozen=True):
     base: str  # the model the adapter is on
     base_revision: str
 
@@ -79,15 +89,18 @@ class NormedLinear(nn.Module):
 class EditLensLlama(EditLens):
     """The QLoRA adapter on Llama-3.2-3B: the base in 4-bit, the adapter with its head on top."""
 
-    def meta(self) -> AdapterMeta:
-        return AdapterMeta(
+    def desc(self) -> AdapterDesc:
+        return AdapterDesc(
             variant="llama-3.2-3b",
             version=1,
+            name="EditLens Llama-3.2-3B",
+            size="3B",
             repo="pangram/editlens_Llama-3.2-3B",
             revision="b4a297be1d4c36a2a02c7709ae12f3c6626fae58",
             base="meta-llama/Llama-3.2-3B",
             base_revision="13afe5124825b4f3751f836b40dafda64c1ed062",
-            reference="https://huggingface.co/pangram/editlens_Llama-3.2-3B",
+            released=date(2026, 11, 10),
+            links=LINKS,
             license="CC-BY-NC-SA-4.0",
             batch_size=32,
             mixed=False,
@@ -102,14 +115,14 @@ class EditLensLlama(EditLens):
     def load(self, device: torch.device) -> None:
         from peft import PeftModel
 
-        meta = self.meta()
-        self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
+        desc = self.desc()
+        self.tokenizer = AutoTokenizer.from_pretrained(desc.repo, revision=desc.revision)  # ty: ignore[invalid-assignment]
         self.tokenizer.padding_side = "left"  # the head reads the last token
         model = AutoModelForSequenceClassification.from_pretrained(
-            meta.base,
-            revision=meta.base_revision,
+            desc.base,
+            revision=desc.base_revision,
             num_labels=BUCKETS,
-            dtype=getattr(torch, meta.dtype),
+            dtype=getattr(torch, desc.dtype),
             quantization_config=BitsAndBytesConfig(
                 load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16
             ),
@@ -117,4 +130,4 @@ class EditLensLlama(EditLens):
         )
         model.config.pad_token_id = self.tokenizer.pad_token_id
         model.score = NormedLinear(model.config.hidden_size, BUCKETS).to(device)
-        self.model = PeftModel.from_pretrained(model, meta.repo, revision=meta.revision).eval()
+        self.model = PeftModel.from_pretrained(model, desc.repo, revision=desc.revision).eval()

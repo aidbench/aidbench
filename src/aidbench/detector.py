@@ -1,6 +1,9 @@
-"""A detector: its settings in a pydantic meta, and its readouts for a batch of texts."""
+"""A detector: its description in a pydantic model, and its readouts for a batch of texts."""
 
 from abc import ABC, abstractmethod
+from datetime import date
+from importlib.metadata import version as package_version
+from typing import Literal
 
 import polars as pl
 import torch
@@ -21,20 +24,52 @@ READOUTS = pl.Schema(
 )
 
 
-class DetectorMeta(BaseModel, frozen=True):
+class Metadata(BaseModel, frozen=True):
+    """What a stamp keeps of the detector that scored its readouts."""
+
+    detector: str  # its name: `mesmer`, or a dotted path
+    variant: str
+    version: int
+    mixed: bool  # read by the metrics of a three-way verdict
+    aidbench: str  # the package version that scored them, recorded only
+
+
+class Link(BaseModel, frozen=True):
+    kind: Literal["paper", "report", "blog", "code", "demo"]
+    url: str
+    title: str = ""  # of a paper, its authors and venue: "Hu et al., NeurIPS 2023"
+
+
+class Desc(BaseModel, frozen=True):
+    """A detector variant as the code has it: what scores, and what a page says of it."""
+
     variant: str  # the flavour: a model size, a compression engine
     version: int  # of the implementation: bump it when a change alters the readouts
+    name: str = ""  # as a table prints it: "MELD v9.1"; empty: its module and variant
+    size: str | None = None  # of the model as its authors name it: "9B", "380M"; None: no model
     repo: str | None = None  # the weights on HF
     revision: str | None = None  # the weights revision
-    reference: str = ""  # a paper or a model card
+    base: str | None = None  # the model it was trained from, on HF
+    released: date | None = None  # when the weights at `revision` were committed
     license: str = ""  # of the weights
+    links: list[Link] = []  # its papers, reports, posts and code
     batch_size: int
     mixed: bool = False  # whether its verdict can say mixed; a binary one says only human or ai
 
 
 class Detector[B](ABC):  # B: what its `prepare` hands to its `predict`
     @abstractmethod
-    def meta(self) -> DetectorMeta: ...
+    def desc(self) -> Desc: ...
+
+    def metadata(self) -> Metadata:
+        desc = self.desc()
+        return Metadata(
+            detector=self.name(),
+            variant=desc.variant,
+            version=desc.version,
+            mixed=desc.mixed,
+            aidbench=package_version("aidbench"),
+        )
 
     @abstractmethod
     def load(self, device: torch.device) -> None:
@@ -75,11 +110,11 @@ class Detector[B](ABC):  # B: what its `prepare` hands to its `predict`
         if found is None:
             bundled = ", ".join(Detector.bundled())
             raise AidbError(f"no detector {name!r}; bundled: {bundled}, or a dotted path")
-        variants = [d.meta().variant for d in found]
+        variants = [d.desc().variant for d in found]
         if len(set(variants)) < len(variants):
             raise AidbError(f"detector {name}: duplicate variants in {variants}")
         if variant is not None:
-            found = [d for d in found if d.meta().variant == variant]
+            found = [d for d in found if d.desc().variant == variant]
         if not found:
             raise AidbError(f"detector {name}: no variant {variant!r}, only {variants}")
         return found

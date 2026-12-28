@@ -22,15 +22,17 @@ def restamped(readouts: list[Readouts], **update: object) -> list[Readouts]:
     ]
 
 
-def old(readouts: list[Readouts]) -> list[Readouts]:
-    """The readouts as if an older version of their detectors had scored them."""
+def scored_by(readouts: list[Readouts], **update: object) -> list[Readouts]:
+    """The readouts as if the metadata of their detectors said otherwise."""
     return [
-        Readouts(
-            stamp=found.stamp.model_copy(update={"meta": found.stamp.meta | {"version": 0}}),
-            frame=found.frame,
-        )
+        restamped([found], metadata=found.stamp.metadata.model_copy(update=update))[0]
         for found in readouts
     ]
+
+
+def old(readouts: list[Readouts]) -> list[Readouts]:
+    """The readouts as if an older version of their detectors had scored them."""
+    return scored_by(readouts, version=0)
 
 
 def markdown(report: Report, results: pl.DataFrame) -> str:
@@ -52,7 +54,7 @@ def test_no_readouts(catalog: Catalog) -> None:
 def test_without_detectors_everything_counts(catalog: Catalog, readouts: list[Readouts]) -> None:
     """Readouts of a detector the code doesn't have, and of another version: shown, unflagged."""
     report = Report(catalog)
-    results = report.results([*restamped(readouts, detector="gone"), *old(readouts)])
+    results = report.results([*scored_by(readouts, detector="gone"), *old(readouts)])
     assert set(results["detector"]) == {"gone", "fakes.oracle"}
     assert STALE not in markdown(report, results)
 

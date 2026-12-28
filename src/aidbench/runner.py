@@ -2,7 +2,6 @@
 
 import logging
 import os
-from importlib.metadata import version as package_version
 from pathlib import Path
 
 import polars as pl
@@ -43,7 +42,7 @@ class Runner:
         # this process among those of `accelerate launch`, or the only one
         self.state = state or PartialState()
         self.workers = workers  # loader processes per rank preparing batches ahead; 0: none
-        self.label = f"{detector.name()} {detector.meta().variant}"
+        self.label = f"{detector.name()} {detector.desc().variant}"
         self.loaded = False
 
     def run(self, tasks: list[str]) -> list[Readouts]:
@@ -87,17 +86,13 @@ class Runner:
         return out
 
     def stamp(self, source: Source, split: str, rows: int) -> Stamp:
-        meta, snapshot = self.detector.meta(), source.meta().snapshot
+        snapshot = source.meta().snapshot
         return Stamp(
-            detector=self.detector.name(),
-            variant=meta.variant,
-            # a field added with a default that keeps the old readouts leaves stamps current
-            meta=meta.model_dump(mode="json", exclude_defaults=True),
+            metadata=self.detector.metadata(),
             source=source.meta().name,
             split=split,
             revision=snapshot.revision if snapshot else None,
             rows=rows,
-            aidbench=package_version("aidbench"),
         )
 
     def readouts(self, rows: pl.DataFrame, source: str, split: str) -> pl.DataFrame:
@@ -105,7 +100,7 @@ class Runner:
         scoring every Nth batch."""
         texts = rows["text"].to_list()  # plain strings: a forked loader process can't call polars
         order = rows["text"].str.len_bytes().arg_sort()
-        size = self.detector.meta().batch_size
+        size = self.detector.desc().batch_size
         batches = [order[start : start + size] for start in range(0, len(rows), size)]
         ranks, device = self.state.num_processes, self.state.device
         mine = batches[self.state.process_index :: ranks]
@@ -141,6 +136,6 @@ class Runner:
             out = Schema.conform(out, REQUIRED, OPTIONAL, self.detector.columns())
         except ValueError as e:
             raise ValueError(f"{name}: predict gave a wrong frame; {e}") from None
-        if not self.detector.meta().mixed and (out["verdict"] == "mixed").any():
-            raise ValueError(f"{name}: says mixed, but its meta has mixed=False")
+        if not self.detector.desc().mixed and (out["verdict"] == "mixed").any():
+            raise ValueError(f"{name}: says mixed, but its desc has mixed=False")
         return out

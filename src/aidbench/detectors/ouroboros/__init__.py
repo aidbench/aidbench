@@ -17,6 +17,7 @@ tokens decodes as in its code: one human segment, so score 0, and mixed when the
 (its fractions are then all 0)."""
 
 import json
+from datetime import date
 
 import numpy as np
 import polars as pl
@@ -25,14 +26,14 @@ import yaml
 from huggingface_hub import hf_hub_download
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.ouroboros.model import OuroborosModel
 from aidbench.detectors.ouroboros.prep import aggregate, postprocess, window_bounds
 
 WINDOWS = 16  # windows per forward pass
 
 
-class OuroborosMeta(DetectorMeta, frozen=True):
+class OuroborosDesc(Desc, frozen=True):
     repo: str
     revision: str
     window: int  # tokens of a window
@@ -47,13 +48,17 @@ type Batch = tuple[
 
 
 class Ouroboros(Detector[Batch]):
-    def meta(self) -> OuroborosMeta:
-        return OuroborosMeta(
+    def desc(self) -> OuroborosDesc:
+        return OuroborosDesc(
             variant="1.7b",
             version=1,
+            name="Ouroboros v7",
+            size="1.7B",
             repo="Jour/ouroboros-detector",
             revision="04e03a11d40d4d330a66162158f42ce217c5f4ce",
-            reference="https://huggingface.co/Jour/ouroboros-detector",
+            base="Qwen/Qwen3-1.7B-Base",
+            released=date(2026, 10, 2),
+            links=[Link(kind="code", url="https://github.com/Jourdelune/ouroboros-detector")],
             license="Apache-2.0",
             batch_size=16,
             mixed=True,
@@ -62,30 +67,30 @@ class Ouroboros(Detector[Batch]):
         )
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
+        desc = self.desc()
         cfg = yaml.safe_load(
-            open(hf_hub_download(meta.repo, "ouroboros_config.yaml", revision=meta.revision))
+            open(hf_hub_download(desc.repo, "ouroboros_config.yaml", revision=desc.revision))
         )
         if (cfg["data"]["window_tokens"], cfg["data"]["stride_tokens"]) != (
-            meta.window,
-            meta.stride,
+            desc.window,
+            desc.stride,
         ):
-            raise ValueError(f"{meta.repo}: its windows are {cfg['data']}")
+            raise ValueError(f"{desc.repo}: its windows are {cfg['data']}")
         self.post = cfg["postprocess"]
-        path = hf_hub_download(meta.repo, "calibrator.json", revision=meta.revision)
+        path = hf_hub_download(desc.repo, "calibrator.json", revision=desc.revision)
         self.calibrator = json.loads(open(path).read())
         if self.calibrator["identity"]:
-            raise ValueError(f"{meta.repo}: its identity calibrator is not built")
+            raise ValueError(f"{desc.repo}: its identity calibrator is not built")
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision
+            desc.repo, revision=desc.revision
         )
         self.pad = self.tokenizer.pad_token_id
         if self.pad is None:
             self.pad = self.tokenizer.eos_token_id  # its `load_tokenizer`
-        self.model = OuroborosModel.load(meta.repo, meta.revision, device)
+        self.model = OuroborosModel.load(desc.repo, desc.revision, device)
 
     def prepare(self, texts: list[str]) -> Batch:
-        meta = self.meta()
+        desc = self.desc()
         enc = self.tokenizer(
             texts, add_special_tokens=False, return_offsets_mapping=True, verbose=False
         )
@@ -93,7 +98,7 @@ class Ouroboros(Detector[Batch]):
             (j, lo, hi)
             for j, ids in enumerate(enc["input_ids"])
             if ids
-            for lo, hi in window_bounds(len(ids), meta.window, meta.stride)
+            for lo, hi in window_bounds(len(ids), desc.window, desc.stride)
         ]
         passes = []
         for first in range(0, len(jobs), WINDOWS):

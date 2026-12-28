@@ -42,7 +42,7 @@ Bundled detectors:
   - `anagram`: Anagram 0.4B and 0.8B (Sun, Finlayson & Min), token labels and a CRF on its
     authors' own preprocessing, a three-way verdict.
 
-A classifier subclasses `aidbench.classifier.Classifier` and gives its meta (weights,
+A classifier subclasses `aidbench.classifier.Classifier` and gives its description (weights,
 temperature, precision, maximum length, cut, or None when its authors ship no verdict). It
 overrides `clean(text)` when its authors preprocess the text, and `score(logits)` when its score
 isn't P(AI).
@@ -100,16 +100,21 @@ for a past commit), or of a local results folder, a row per variant:
 
 ```
 $ aidb leaderboard results
-                                tpr@1%fpr  tpr@1%fpr                    flagged  flagged    flagged
- detector     tpr@1%fpr      ±  generated     edited  tpr@5%fpr  auroc    human       ai  humanized
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- meld v9.1        0.824  0.004      0.875      0.712      0.885  0.970    0.013    0.850      0.195
- mesmer 9b        0.811  0.016      0.852      0.734      0.897  0.968    0.024    0.914      0.489
- vibeflow 4b      0.808  0.003      0.867      0.698      0.902  0.968    0.016    0.851      0.361
+                                            tpr@1%fpr  tpr@1%fpr                    flagged  flagged    flagged
+ detector           size  tpr@1%fpr      ±  generated     edited  tpr@5%fpr  auroc    human       ai  humanized
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ EcoSlop-9B           9B      0.840  0.002      0.884      0.741      0.909  0.968    0.035    0.902      0.722
+ MELD v9.1            1B      0.824  0.004      0.875      0.712      0.885  0.970    0.013    0.850      0.195
+ Mesmer 9B            9B      0.811  0.016      0.852      0.734      0.897  0.968    0.024    0.914      0.489
+ VibeFlow AI Slop     4B      0.808  0.003      0.867      0.698      0.902  0.968    0.016    0.851      0.361
  ...
- ──────────────────────────────────────────────────────────────────────────────────────────────────
- sets                17                16         11         22     22       28       25          2
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ sets                            17                16         11         22     22       28       25          2
 ```
+
+A row is named and sized as the code describes its variant (`aidb list` shows the detector and
+variant behind a name): `size` is the model's size as its authors name it, a dash without a
+model. A variant the code doesn't have goes by its detector and variant, without a size.
 
 A column is the mean over the eval sets that report its metric, each set weighing the same; the
 last row counts them. A variant without readouts of one of those sets has a dash in the column.
@@ -139,8 +144,11 @@ A run writes the readouts of each split it scores into `results/`, a local cache
 
 ```
 results/slopscore/base/wasitai/test.parquet   # sample_id, score, verdict, amount
-results/slopscore/base/wasitai/test.yml       # the detector's meta, the data revision, rows
+results/slopscore/base/wasitai/test.yml       # the detector's metadata, the data revision, rows
 ```
+
+The `.yml` keeps little of the detector: its name, variant and `version`, whether its verdict can
+say mixed, and the aidbench version that scored. The rest of its description is in the code.
 
 The next run reuses them while they are current: same detector `version` and same data (revision
 and row count). Otherwise it scores the split again and overwrites it; `--rescore` forces that.
@@ -191,12 +199,12 @@ A module with one `Detector` class per variant:
 ```python
 import polars as pl
 import torch
-from aidbench import Detector, DetectorMeta
+from aidbench import Desc, Detector
 
 
 class Mine(Detector[dict[str, torch.Tensor]]):  # what its prepare hands to its predict
-    def meta(self) -> DetectorMeta:
-        return DetectorMeta(
+    def desc(self) -> Desc:
+        return Desc(
             variant="base",
             version=1,  # bump it when a change alters the readouts
             batch_size=32,
@@ -225,10 +233,15 @@ A batch is scored in two steps, so the CPU prepares the next batches while the G
   arrays, not in Python lists.
 - `predict` gets that back with its tensors on the device and runs the model.
 
-The meta's `repo`, `revision`, `reference` and `license` say where published weights are; a
-detector of your own can leave them out. A detector can keep columns of its own next to the
-readouts, such as the values of its heads: it declares them in `columns()` and `predict` returns
-them. The results store them, and a metric of yours can read them.
+The rest of a `Desc` is what the leaderboard and a detector's page say of it: `name` as a table
+prints it ("MELD v9.1"), `size` as its authors name it ("9B"), `repo` and `revision` of the
+published weights, `base` it was trained from, `released` (the day those weights were
+committed), `license`, and `links` to its papers, reports, posts and code. A detector of your
+own can leave them out: it goes by its module and variant.
+
+A detector can keep columns of its own next to the readouts, such as the values of its heads: it
+declares them in `columns()` and `predict` returns them. The results store them, and a metric
+of yours can read them.
 
 ## Your own data
 

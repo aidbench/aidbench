@@ -11,12 +11,34 @@ export interface Sheet {
   note: string;
 }
 
-/** A detector variant: the meta that scored its results and its report tables. */
+/** A paper, report, post or repository of a detector. */
+export interface Link {
+  kind: 'paper' | 'report' | 'blog' | 'code' | 'demo';
+  url: string;
+  title: string; // of a paper, its authors and venue; may be empty
+}
+
+/** A detector variant as the code describes it (aidbench.detector.Desc), with the settings of
+    its own class. */
+export interface Desc {
+  size: string | null; // as its authors name it: "9B"; null without a model
+  repo: string | null; // the weights on HF
+  revision: string | null;
+  base: string | null; // the model it was trained from, on HF
+  base_revision?: string; // of a base the detector loads apart from its weights
+  released: string | null; // the day the weights were committed, as 2026-11-30
+  license: string;
+  links: Link[];
+  [setting: string]: unknown;
+}
+
+/** A detector variant: its description and its report tables. */
 export interface Page {
   detector: string;
   variant: string;
+  name: string; // as the leaderboard names its row
   stale: boolean;
-  meta: Record<string, unknown>;
+  desc: Desc | null; // null for a variant the code that built the site doesn't have
   tables: Sheet[];
 }
 

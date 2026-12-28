@@ -11,11 +11,13 @@
 `score` is the expected share of AI-written text, so it is `amount` too. A text that cleaning
 empties has no windows: it scores `EMPTY`, human."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import torch
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
 from aidbench.detectors.paratrace.prep import prepare
 
 STRIDE = 128  # tokens shared by consecutive windows
@@ -23,13 +25,16 @@ EMPTY = 0.0  # the score of a text with no tokens
 
 
 class Paratrace(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="v10",
             version=1,
+            name="ParaTrace v10",
+            size="4B",
             repo="empirischtech/paratrace-v10",
             revision="c91e6536285ca3a7cec4b674425ea5167daed46e",
-            reference="https://huggingface.co/empirischtech/paratrace-v10",
+            base="Qwen/Qwen3-4B-Base",
+            released=date(2026, 11, 17),
             license="CC-BY-NC-SA-4.0",
             batch_size=16,  # texts per predict, and windows per forward pass: its default
             mixed=False,
@@ -46,7 +51,7 @@ class Paratrace(Classifier):
 
     def prepare(self, texts: list[str]) -> dict[str, torch.Tensor]:
         """Every window of the texts padded to `max_length`, and the windows of each text."""
-        size, pad = self.meta().max_length, self.tokenizer.pad_token_id
+        size, pad = self.desc().max_length, self.tokenizer.pad_token_id
         windows, counts = [], []
         for text in texts:
             ids = self.tokenizer(self.clean(text), add_special_tokens=False, verbose=False)
@@ -82,8 +87,8 @@ class Paratrace(Classifier):
         return margin
 
     def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
-        meta = self.meta()
-        ids, mask, step = batch["input_ids"], batch["attention_mask"], meta.batch_size
+        desc = self.desc()
+        ids, mask, step = batch["input_ids"], batch["attention_mask"], desc.batch_size
         chunks = [
             self.margins(ids[s : s + step], mask[s : s + step]) for s in range(0, len(ids), step)
         ]
@@ -93,5 +98,5 @@ class Paratrace(Classifier):
         sums = np.bincount(owner, weights=margin, minlength=len(counts))
         score = 1 / (1 + np.exp(-sums / np.maximum(counts, 1)))
         score[counts == 0] = EMPTY
-        ai = pl.col("score") >= meta.cut  # its `>=`
+        ai = pl.col("score") >= desc.cut  # its `>=`
         return pl.DataFrame({"score": score}).with_columns(verdict=self.binary(ai), amount="score")

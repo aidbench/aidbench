@@ -3,16 +3,15 @@
 import polars as pl
 import torch
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector
 
 VERDICTS = {"human": "human", "edited": "mixed", "generated": "ai"}
 
-COMMON = DetectorMeta(
+COMMON = Desc(
     variant="right",
     version=1,
     repo=None,
     revision=None,
-    reference="tests",
     license="Apache-2.0",
     batch_size=2,
     mixed=True,
@@ -34,12 +33,12 @@ class Oracle:
 
 
 class Right(Oracle, Detector[list[str]]):
-    def meta(self) -> DetectorMeta:
+    def desc(self) -> Desc:
         return COMMON
 
 
 class CallsHuman(Oracle, Detector[list[str]]):
-    def meta(self) -> DetectorMeta:
+    def desc(self) -> Desc:
         return COMMON.model_copy(update={"variant": "human", "mixed": False})
 
     def readout(self, cls: str, share: str) -> dict[str, float | str]:
@@ -47,8 +46,9 @@ class CallsHuman(Oracle, Detector[list[str]]):
 
 
 class CallsAi(Oracle, Detector[list[str]]):
-    def meta(self) -> DetectorMeta:
-        return COMMON.model_copy(update={"variant": "ai", "mixed": False})
+    def desc(self) -> Desc:
+        update = {"variant": "ai", "mixed": False, "name": "Calls AI", "size": "1B"}
+        return COMMON.model_copy(update=update)  # the one with a name and a size of its own
 
     def readout(self, cls: str, share: str) -> dict[str, float | str]:
         return {"score": 1.0, "verdict": "ai", "amount": 1.0}
@@ -57,7 +57,7 @@ class CallsAi(Oracle, Detector[list[str]]):
 class NoVerdict(Oracle, Detector[list[str]]):
     """Ranks as `Right` does and ships no verdict and no amount."""
 
-    def meta(self) -> DetectorMeta:
+    def desc(self) -> Desc:
         return COMMON.model_copy(update={"variant": "noverdict"})
 
     def readout(self, cls: str, share: str) -> dict[str, float | str]:
