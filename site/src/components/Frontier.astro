@@ -1,0 +1,184 @@
+---
+/* A board's detectors by size and by the metric that ranks it: a dot each, linked to its page,
+   and a line through the frontier, the detectors that no smaller one outscores. Sizes are on a
+   log scale; a detector without a model stands in a column of its own, before the scale. */
+import { COLUMNS, ERROR } from '../lib/board';
+import { shown, value } from '../lib/cells';
+import { variantHref, type Sheet } from '../lib/data';
+
+interface Props {
+  sheet: Sheet;
+}
+
+interface Point {
+  name: string;
+  href: string;
+  size: number | null; // in parameters; null without a model
+  score: number; // of 0..1
+  says: string; // "84.0% at 9B"
+  front: boolean; // no smaller detector outscores it
+}
+
+const { sheet } = Astro.props;
+
+const NO_MODEL = 3; // where the column of detectors without a model is, a percent of the width
+const SCALE = 9; // where the scale of sizes starts
+const LEVELS = [0, 20, 40, 60, 80, 100]; // the scores with a gridline, in percent
+const STEPS = [1, 2, 5]; // the sizes with a tick, in every power of ten
+const HEIGHT = 340; // of the plot, in px
+const WIDTH = 1180; // of the plot in a wide window, in px
+const DOT = 9; // across, in px
+
+/** A size as its authors name it, in parameters: "0.8B" is 800 million. Null for a dash. */
+function parameters(size: string): number | null {
+  const [, count, unit] = size.match(/^([\d.]+)([MB])$/) ?? [];
+  return count ? Number(count) * (unit === 'B' ? 1e9 : 1e6) : null;
+}
+
+/** A number of parameters as a tick names it: 2e8 is "200M". */
+function named(size: number): string {
+  return size >= 1e9 ? `${size / 1e9}B` : `${size / 1e6}M`;
+}
+
+const sizes = sheet.columns.indexOf('size');
+// the metric that ranks the board: the first column that is a result
+const lead = sheet.columns.findIndex(
+  (name, i) => i > 0 && name !== ERROR && !COLUMNS[name]?.plain,
+);
+const metric = sheet.columns[lead];
+
+// a row without a score has no dot
+const points: Point[] = sheet.rows.flatMap((row, i) => {
+  const score = value(row[lead]);
+  if (score === null) return [];
+  const { text, unit } = shown(row[lead], metric);
+  const size = parameters(row[sizes]);
+  return {
+    name: row[0],
+    href: variantHref(sheet.keys[i]),
+    size,
+    score,
+    says: `${text}${unit} ${size === null ? 'without a model' : `at ${row[sizes]}`}`,
+    front: false,
+  };
+});
+
+// the frontier, among the detectors with a model: from the smallest, each that outscores every
+// one before it; of two of one size, only the better can
+const sized = points
+  .filter((point) => point.size !== null)
+  .sort((a, b) => a.size! - b.size! || b.score - a.score);
+let best = -Infinity;
+for (const point of sized) {
+  if (point.score <= best) continue;
+  point.front = true;
+  best = point.score;
+}
+const front = sized.filter((point) => point.front);
+
+// the scale: the powers of ten around the sizes, one of them at least
+const logs = sized.map((point) => Math.log10(point.size!));
+const from = Math.floor(Math.min(...logs));
+const to = Math.max(from + 1, Math.ceil(Math.max(...logs)));
+const ticks = Array.from({ length: to - from }, (_, power) =>
+  STEPS.map((step) => step * 10 ** (from + power)),
+).flat();
+ticks.push(10 ** to);
+
+/** Where a size is, a percent of the plot's width. */
+function across(size: number | null): number {
+  if (size === null) return NO_MODEL;
+  return SCALE + ((100 - SCALE) * (Math.log10(size) - from)) / (to - from);
+}
+
+/** Where a score is, a percent of the plot's height from its top. */
+function down(score: number): number {
+  return 100 * (1 - score);
+}
+
+// the line: steps, level to the next of the frontier and then up to it, level to the edge
+// after the last
+const line = front
+  .map((point, i) => {
+    const x = across(point.size).toFixed(2);
+    const y = down(point.score).toFixed(2);
+    return i === 0 ? `M${x} ${y}` : `H${x}V${y}`;
+  })
+  .concat('H100')
+  .join('');
+
+/** The box to point at a dot with, in px: 24, less where another dot is nearer than that, so
+    that the boxes of a pile of dots do not cover one another; never under the dot and its ring.
+    The plot's width is taken as WIDTH: it differs with the window. */
+function reach(point: Point): number {
+  const apart = points
+    .filter((other) => other !== point)
+    .map((other) =>
+      Math.hypot(
+        ((across(point.size) - across(other.size)) * WIDTH) / 100,
+        ((down(point.score) - down(other.score)) * HEIGHT) / 100,
+      ),
+    );
+  return Math.max(DOT + 4, Math.min(24, Math.floor(Math.min(...apart))));
+}
+
+// the frontier's dots are drawn last, over the others
+const drawn = [...points].sort((a, b) => Number(a.front) - Number(b.front));
+---
+
+{
+  sized.length > 0 && (
+    <figure class="frontier" style={`--dot: ${DOT}px`}>
+      <div class="keys">
+        <span>
+          <i class="key front" />
+          best for its size
+        </span>
+        <span>
+          <i class="key" />
+          others
+        </span>
+      </div>
+      <div class="plot" style={`height: ${HEIGHT}px`}>
+        {LEVELS.map((level) => <span class="grid" style={`top: ${100 - level}%`} />)}
+        {
+          LEVELS.map((level) => (
+            <span class="tick level" style={`top: ${100 - level}%`}>
+              {level}%
+            </span>
+          ))
+        }
+        <span class="tick size" style={`left: ${NO_MODEL}%`}>
+          no model
+        </span>
+        {
+          ticks.map((tick) => (
+            <span class="tick size" style={`left: ${across(tick)}%`}>
+              {named(tick)}
+            </span>
+          ))
+        }
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d={line} />
+        </svg>
+        {
+          drawn.map((point) => (
+            <a
+              class:list={['point', point.front && 'front', across(point.size) > 55 && 'end']}
+              href={point.href}
+              style={`left: ${across(point.size)}%; top: ${down(point.score)}%; --reach: ${reach(point)}px`}
+              aria-label={`${point.name}: ${point.says}`}
+            >
+              {point.front && <span class="label">{point.name}</span>}
+              <span class="about" aria-hidden="true">
+                <b>{point.says}</b>
+                {point.name}
+              </span>
+            </a>
+          ))
+        }
+      </div>
+      <p class="axis">parameters (log scale)</p>
+    </figure>
+  )
+}

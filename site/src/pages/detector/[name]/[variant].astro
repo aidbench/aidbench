@@ -4,7 +4,7 @@
 import Layout from '../../../layouts/Layout.astro';
 import Facts from '../../../components/Facts.astro';
 import Table from '../../../components/Table.astro';
-import { site, type Variant } from '../../../lib/data';
+import { href, site, type Variant } from '../../../lib/data';
 import { facts } from '../../../lib/facts';
 
 export function getStaticPaths() {
@@ -22,6 +22,7 @@ const { page } = Astro.props;
 ---
 
 <Layout title={page.name}>
+  <p class="trail"><a href={href('detector/')}>Detectors</a></p>
   <h1>{page.name}</h1>
   <Facts facts={facts(page.desc)} />
   {

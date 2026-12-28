@@ -90,6 +90,19 @@ function load(): Site {
 
 export const site = load();
 
+/** The code. */
+export const REPO = 'https://github.com/aidbench/aidbench';
+/** The builds of the datasets and the results, on the hub. */
+export const HUB_ORG = 'https://huggingface.co/aidbench';
+
+/** A version of the package as a page names it, without its local part, and where it is: the
+    tag of a release, or the commit that the local part of a build between two releases names. */
+export function release(version: string): { text: string; href: string } {
+  const [text, local = ''] = version.split('+');
+  const commit = local.match(/^g([0-9a-f]+)/)?.[1];
+  return { text, href: commit ? `${REPO}/commit/${commit}` : `${REPO}/releases/tag/v${text}` };
+}
+
 /** A path of the site under its base, which publishing may set. */
 export function href(path: string): string {
   return `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${path}`;

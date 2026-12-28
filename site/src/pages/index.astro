@@ -1,15 +1,22 @@
 ---
-/* The leaderboard of `aidb leaderboard`, each row linked to its variant's page. */
+/* The home page: what the site is and holds, the leaderboard of `aidb leaderboard`, each row
+   linked to its variant's page, then its detectors by size and score. */
 import Layout from '../layouts/Layout.astro';
+import Frontier from '../components/Frontier.astro';
 import Leaderboard from '../components/Leaderboard.astro';
+import Summary from '../components/Summary.astro';
 import { site } from '../lib/data';
 ---
 
 <Layout>
-  <h1>AI text detectors</h1>
-  <p class="lead">
-    Ranked by <b>TPR @ 1% FPR</b>: the share of AI text a detector catches when its threshold
-    flags 1% of human text, a mean over the eval sets.
-  </p>
+  <div class="hero" slot="hero">
+    <div>
+      <h1>AI Text Detector Benchmark</h1>
+      <p class="lead">How well detectors tell AI-written text from human writing.</p>
+    </div>
+    <Summary />
+  </div>
   <Leaderboard sheet={site.leaderboard} />
+  <h2>TPR @ 1% FPR vs model size</h2>
+  <Frontier sheet={site.leaderboard} />
 </Layout>

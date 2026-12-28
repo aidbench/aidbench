@@ -1,0 +1,75 @@
+---
+/* What the site holds, on the home page: its texts as a bar of their classes, then a small
+   table of its detectors, its datasets, the package's version and the day of the build, the
+   first three linked to where they are. */
+import { href, release, site } from '../lib/data';
+
+/** A row of the table: what is counted, its count, and where that leads. */
+type Held = [of: string, count: string, to?: string];
+
+const sets = site.datasets.flatMap((dataset) => dataset.sets);
+
+/** The texts of a class in the eval sets; of every class when none is named. */
+function texts(of?: string): number {
+  const rows = sets.flatMap((set) => (of ? [set.rows[of] ?? 0] : Object.values(set.rows)));
+  return rows.reduce((sum, count) => sum + count, 0);
+}
+
+function thousands(count: number): string {
+  return `${Math.round(count / 1000)}k`;
+}
+
+// the classes as they are worded here, a shade each: the more of an AI, the deeper
+const CLASSES: [of: string, count: number, shade: string][] = [
+  ['human', texts('human'), '#c8d9ea'],
+  ['assisted', texts('edited'), '#7aa3cd'],
+  ['AI', texts('generated'), '#2166ac'],
+];
+
+const version = release(site.version);
+// the day the pages are built, where the build runs or not: in UTC
+const built = new Date().toLocaleDateString('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const HOLDS: Held[] = [
+  ['detectors', String(site.variants.length), href('detector/')],
+  ['datasets', String(site.datasets.length), href('dataset/')],
+  ['version', version.text, version.href],
+  ['updated', built],
+];
+---
+
+<div class="summary">
+  <div class="texts">
+    <p class="total">
+      <span>texts</span>
+      <b>{thousands(texts())}</b>
+    </p>
+    <div class="split" aria-hidden="true">
+      {CLASSES.map(([, count, shade]) => <i style={`flex: ${count}; background: ${shade}`} />)}
+    </div>
+    <ul>
+      {
+        CLASSES.map(([of, count, shade]) => (
+          <li>
+            <i style={`background: ${shade}`} />
+            {of} <b>{thousands(count)}</b>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+  <dl class="holds">
+    {
+      HOLDS.map(([of, count, to]) => (
+        <div>
+          <dt>{of}</dt>
+          <dd>{to ? <a href={to}>{count}</a> : count}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</div>
