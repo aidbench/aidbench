@@ -7,7 +7,7 @@ from datasets import load_dataset
 
 from aidbench.link import Link
 from aidbench.metrics.flagged import Flagged
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "ming9999/maabench"
@@ -47,7 +47,9 @@ class MaaBench(Source):
                 Link(kind="site", url="https://komseok0109.github.io/ATLAS/"),
             ],
             splits=["test"],
-            snapshot=None,  # never republished
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="774453022d57ad082f6136fb2519904afee03ea9"
+            ),
         )
 
     def build(self, split: str) -> pl.DataFrame:

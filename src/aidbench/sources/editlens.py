@@ -11,7 +11,7 @@ from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.spearman import Spearman
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
-from aidbench.source import Source, SourceMeta
+from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
 
 REPO = "pangram/editlens_iclr"
@@ -48,7 +48,7 @@ class EditLens(Source):
             ),
             upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
-            license="CC BY-NC-SA 4.0, gated: build it with your own access",
+            license="CC BY-NC-SA 4.0",
             citation=CITATION,
             links=[
                 Link(
@@ -59,7 +59,9 @@ class EditLens(Source):
                 Link(kind="code", url="https://github.com/pangramlabs/EditLens"),
             ],
             splits=list(TASKS.values()),
-            snapshot=None,  # never republished
+            snapshot=Snapshot(
+                repo="aidbench/data", revision="774453022d57ad082f6136fb2519904afee03ea9"
+            ),
         )
 
     def columns(self) -> pl.Schema:
