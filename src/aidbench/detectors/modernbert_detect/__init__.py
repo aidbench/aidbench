@@ -1,16 +1,30 @@
 """ModernBERT-Detect (Drayson et al.): ModernBERT-base trained on MAGE and RAID, P(AI)."""
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from datetime import date
+
+from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 
 class ModernBertDetect(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="raid-mage",
             version=1,
+            name="ModernBERT-Detect",
+            size="149M",
             repo="GeorgeDrayson/modernbert-ai-detection-raid-mage",
             revision="e047d9c56f51a7e5c5ef5b0dd556f519bb9dd624",
-            reference="https://huggingface.co/GeorgeDrayson/modernbert-ai-detection-raid-mage",
+            base="answerdotai/ModernBERT-base",
+            released=date(2025, 5, 19),
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2502.15654",
+                    title="Drayson et al., 2025",
+                ),
+                Link(kind="code", url="https://github.com/GeorgeDrayson/model_collapse"),
+            ],
             license="Apache-2.0",
             batch_size=16,  # 16 x 8,192 tokens fits
             mixed=False,

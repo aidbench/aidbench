@@ -18,7 +18,7 @@ from rich.console import Console
 from rich.table import Column, Table
 
 from aidbench.catalog import Catalog
-from aidbench.detector import Detector
+from aidbench.detector import Desc, Detector
 from aidbench.errors import AidbError
 from aidbench.format.formatter import Formatter
 from aidbench.format.markdown import Markdown
@@ -93,22 +93,26 @@ def catalog_of(modules: list[str] | None) -> Catalog:
     return catalog
 
 
-def evaluated(reporter: Report, readouts: list[Readouts]) -> pl.DataFrame:
-    """The results of readouts, each detector's checked against the code when the code has it."""
+def evaluated(
+    reporter: Report, readouts: list[Readouts]
+) -> tuple[pl.DataFrame, dict[tuple[str, str], Desc]]:
+    """The results of readouts, each detector's checked against the code when the code has it,
+    and the descriptions of the variants it has, by detector and variant."""
     by: dict[str, list[Readouts]] = {}
     for found in readouts:
         by.setdefault(found.stamp.detector, []).append(found)
-    parts = []
+    parts, descs = [], {}
     for name, own in by.items():
         try:
             coded = Detector.find(name, None)
         except AidbError:
             coded = None  # not in the code: every readout counts, none is checked for its version
         parts.append(reporter.results(own, None, coded))
+        descs |= {(name, desc.variant): desc for desc in [d.desc() for d in coded or []]}
     results = pl.concat(parts)
     if results.is_empty():
         raise AidbError("no results for any known task (a task outside aidbench needs --sources)")
-    return results
+    return results, descs
 
 
 def fetched(folder: Path | None, revision: str | None) -> tuple[list[Readouts], str]:
@@ -167,11 +171,12 @@ def list_(
         metrics = ", ".join(m.name() for m in task.reported())
         table.add_row(name, f"{source.meta().name}/{task.split}", metrics)
     console.print(table)
-    table = listing("detector", "variant", "version", "license", "reference")
+    table = listing("detector", "variant", "version", "name", "size", "license")
     for module in Detector.bundled() + ([detector] if detector else []):
         for found in Detector.find(module, None):
-            meta = found.meta()
-            table.add_row(module, meta.variant, str(meta.version), meta.license, meta.reference)
+            desc = found.desc()
+            version, size = str(desc.version), desc.size or ""
+            table.add_row(module, desc.variant, version, desc.name, size, desc.license)
     console.print(table)
 
 
@@ -287,7 +292,7 @@ def report(
         found = f"the readouts of {len(names)} detectors" if names else "no readouts"
         hint = "a report is of one, results/<detector>; aidb leaderboard ranks them"
         raise AidbError(f"{folder} has {found}; {hint}")
-    results = evaluated(reporter, readouts)
+    results, _ = evaluated(reporter, readouts)
     formatter(format).write(reporter.tables(results))
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -309,7 +314,7 @@ def leaderboard(
     A row per detector variant, sorted by its tpr@1%fpr. A column is the mean over the eval sets
     that report it, and a dash for a variant that lacks one of them."""
     readouts, origin = fetched(folder, revision)
-    board = Leaderboard(evaluated(Report(catalog_of(sources)), readouts))
+    board = Leaderboard(*evaluated(Report(catalog_of(sources)), readouts))
     formatter(format).write([board.table()])
     if origin:
         typer.echo(f"results: {origin}")
@@ -331,5 +336,5 @@ def site(
     builds its pages from it."""
     readouts, origin = fetched(folder, revision)
     reporter = Report(catalog_of(sources))
-    path = Site.of(reporter, evaluated(reporter, readouts), readouts, origin).save(out)
+    path = Site.of(reporter, *evaluated(reporter, readouts), origin).save(out)
     typer.echo(f"wrote {path}; the pages: npm --prefix site run build")

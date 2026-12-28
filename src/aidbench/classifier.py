@@ -12,10 +12,10 @@ from transformers import (
     PreTrainedTokenizerBase,
 )
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector
 
 
-class ClassifierMeta(DetectorMeta, frozen=True):
+class ClassifierDesc(Desc, frozen=True):
     repo: str
     revision: str
     subfolder: str | None = None  # of the repo, where the weights and the tokenizer are
@@ -29,18 +29,18 @@ class ClassifierMeta(DetectorMeta, frozen=True):
 
 class Classifier(Detector[dict[str, torch.Tensor]]):
     @abstractmethod
-    def meta(self) -> ClassifierMeta: ...
+    def desc(self) -> ClassifierDesc: ...
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
+        desc = self.desc()
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision, subfolder=meta.subfolder or ""
+            desc.repo, revision=desc.revision, subfolder=desc.subfolder or ""
         )
         self.model = AutoModelForSequenceClassification.from_pretrained(
-            meta.repo,
-            revision=meta.revision,
-            subfolder=meta.subfolder or "",
-            dtype=getattr(torch, meta.dtype),
+            desc.repo,
+            revision=desc.revision,
+            subfolder=desc.subfolder or "",
+            dtype=getattr(torch, desc.dtype),
         )
         self.model.to(device).eval()
 
@@ -51,33 +51,33 @@ class Classifier(Detector[dict[str, torch.Tensor]]):
     def score(self, logits: np.ndarray) -> np.ndarray:
         """P(AI): the softmax at `ai_index` of the logits over the temperature, the sigmoid of a
         one-logit head."""
-        meta = self.meta()
-        z = logits / meta.temperature
+        desc = self.desc()
+        z = logits / desc.temperature
         if z.shape[1] == 1:
             return 1 / (1 + np.exp(-z[:, 0]))
         e = np.exp(z - z.max(axis=1, keepdims=True))
-        return e[:, meta.ai_index] / e.sum(axis=1)
+        return e[:, desc.ai_index] / e.sum(axis=1)
 
     def prepare(self, texts: list[str]) -> dict[str, torch.Tensor]:
         enc = self.tokenizer(
             [self.clean(text) for text in texts],
             truncation=True,
-            max_length=self.meta().max_length,
+            max_length=self.desc().max_length,
             padding=True,
             return_tensors="pt",
         )
         return dict(enc)
 
     def predict(self, batch: dict[str, torch.Tensor]) -> pl.DataFrame:
-        meta = self.meta()
+        desc = self.desc()
         autocast = torch.autocast(
             batch["input_ids"].device.type,
-            dtype=getattr(torch, meta.autocast or meta.dtype),
-            enabled=meta.autocast is not None,
+            dtype=getattr(torch, desc.autocast or desc.dtype),
+            enabled=desc.autocast is not None,
         )
         with torch.inference_mode(), autocast:
             logits = self.model(**batch).logits.float().cpu().numpy()
         out = pl.DataFrame({"score": self.score(logits)})
-        if meta.cut is None:
+        if desc.cut is None:
             return out
-        return out.with_columns(verdict=self.binary(pl.col("score") > meta.cut))
+        return out.with_columns(verdict=self.binary(pl.col("score") > desc.cut))

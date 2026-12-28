@@ -3,7 +3,7 @@
 import polars as pl
 from pydantic import BaseModel
 
-from aidbench.detector import DetectorMeta
+from aidbench.detector import Metadata
 from aidbench.metric import Metric
 
 SCOPE = pl.Enum(["all", "human", "edited", "generated"])  # `all`, or the rows of one `cls`
@@ -34,7 +34,7 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
         return split.filter(self.where).drop("text")
 
     def evaluate(
-        self, rows: pl.DataFrame, readouts: pl.DataFrame, detector: DetectorMeta
+        self, rows: pl.DataFrame, readouts: pl.DataFrame, detector: Metadata
     ) -> pl.DataFrame:
         """`RESULTS` of the task's `rows` and a detector's readouts, joined on `sample_id`: the
         metrics that apply to the detector, in the task's order, each by scope."""

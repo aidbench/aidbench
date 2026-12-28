@@ -1,6 +1,7 @@
 ---
-/* The leaderboard: a row per detector variant in its place, a metric's cell tinted by its rank
-   in its column. The first metric is the one that ranks the board. */
+/* The leaderboard: a row per detector variant in its place, its size, then its metrics, a
+   metric's cell tinted by its rank in its column. The first metric is the one that ranks the
+   board. */
 import Cell from './Cell.astro';
 import Tip from './Tip.astro';
 import { COLUMNS, ERROR, GROUPS, standings, type Shown } from '../lib/board';
@@ -41,8 +42,11 @@ sheet.columns.slice(1).forEach((name, i) => {
   }
   const how: Shown | undefined = COLUMNS[name];
   const cells = sheet.rows.map((row) => row[at]);
-  columns.push({ name, at, how, standings: how ? standings(cells, how.lower) : [], gap: false });
+  const ranked = how && !how.plain ? standings(cells, how.lower) : [];
+  columns.push({ name, at, how, standings: ranked, gap: false });
 });
+// the metric that ranks the board: the first column that is a result
+const lead = columns.find((column) => !column.how?.plain);
 
 // the header's first row: a title over each run of columns of one group, the others alone
 const top: Head[] = [];
@@ -53,13 +57,15 @@ for (const column of columns) {
   else top.push({ group, column, span: 1 });
 }
 top.forEach((head, i) => {
-  head.column.gap = i === 0 || Boolean(head.group) || Boolean(top[i - 1].group);
+  const before = top[i - 1];
+  head.column.gap =
+    i === 0 || Boolean(head.group) || Boolean(before.group) || Boolean(before.column.how?.plain);
 });
 // its second row: the columns of the groups
 const grouped = columns.filter((column) => column.how?.group);
 const bottom: Head[] = grouped.map((column) => ({ column, span: 1 }));
 
-const ranking = columns[0]?.how?.label ?? columns[0]?.name;
+const ranking = lead?.how?.label ?? lead?.name;
 const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings the legend shows
 ---
 
@@ -86,14 +92,14 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                 </th>
               ) : (
                 <th
-                  class:list={[column.gap && 'gap', column === columns[0] && 'sorted']}
+                  class:list={[column.gap && 'gap', column === lead && 'sorted']}
                   rowspan={row === 0 ? 2 : undefined}
                   scope="col"
                 >
                   {column.how ? (
                     <>
                       <Tip id={`about-${column.at}`} about={column.how.about}>{column.how.label}</Tip>
-                      <span class="way">{column.how.lower ? '↓' : '↑'}</span>
+                      {!column.how.plain && <span class="way">{column.how.lower ? '↓' : '↑'}</span>}
                     </>
                   ) : (
                     column.name
@@ -121,7 +127,7 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                 <td
                   class:list={[
                     column.gap && 'gap',
-                    column === columns[0] && 'main',
+                    column === lead && 'main',
                     text === NONE && 'none',
                     standing > 0 && 'better',
                     standing < 0 && 'worse',

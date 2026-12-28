@@ -17,14 +17,13 @@ interface Props {
 }
 
 const { page } = Astro.props;
-const name = `${page.detector} ${page.variant}`;
 ---
 
-<Layout title={name}>
-  <h1 class="mono">{name}</h1>
+<Layout title={page.name}>
+  <h1>{page.name}</h1>
   <dl class="facts">
     {
-      facts(page.meta).map((fact) => (
+      facts(page.desc).map((fact) => (
         <div>
           <dt>{fact.name}</dt>
           <dd>{fact.href ? <a href={fact.href}>{fact.text}</a> : fact.text}</dd>

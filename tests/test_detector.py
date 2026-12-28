@@ -8,13 +8,13 @@ VARIANTS = ["right", "human", "ai", "noverdict"]
 
 def test_find_every_variant() -> None:
     found = Detector.find("fakes.oracle", None)
-    assert [detector.meta().variant for detector in found] == VARIANTS
+    assert [detector.desc().variant for detector in found] == VARIANTS
 
 
 @pytest.mark.parametrize("variant", VARIANTS)
 def test_find_one_variant(variant: str) -> None:
     [found] = Detector.find("fakes.oracle", variant)
-    assert found.meta().variant == variant
+    assert found.desc().variant == variant
 
 
 @pytest.mark.parametrize(

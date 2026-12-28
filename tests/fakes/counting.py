@@ -3,7 +3,7 @@
 import polars as pl
 import torch
 
-from aidbench.detector import DetectorMeta
+from aidbench.detector import Desc
 from fakes.oracle import COMMON, Right
 
 
@@ -14,7 +14,7 @@ class Counting(Right):
         self.loads = 0
         self.scored = 0
 
-    def meta(self) -> DetectorMeta:
+    def desc(self) -> Desc:
         update = {"variant": "counting", "version": self.version, "batch_size": self.batch_size}
         return COMMON.model_copy(update=update)
 

@@ -1,14 +1,15 @@
 import polars as pl
 import pytest
-from fakes.oracle import COMMON, VERDICTS
+from fakes.oracle import VERDICTS, Right
 from fakes.toy import Toy
 
-from aidbench.detector import READOUTS, DetectorMeta
+from aidbench.detector import READOUTS
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.task import RESULTS, Task
 
+COMMON = Right().metadata()
 BINARY = COMMON.model_copy(update={"mixed": False})
 
 
@@ -95,10 +96,3 @@ def test_readout_column_of_the_rows(rows: pl.DataFrame, readouts: pl.DataFrame) 
     """A readout column named like a column of the rows is no one's to read."""
     with pytest.raises(ValueError):
         task(lead=Auroc()).evaluate(rows, readouts.with_columns(domain=pl.lit("x")), COMMON)
-
-
-def test_meta_of_a_stamp(rows: pl.DataFrame, readouts: pl.DataFrame) -> None:
-    """A meta read back from a stamp decides what applies, as the detector's own does."""
-    stored = DetectorMeta.model_validate(BINARY.model_dump(mode="json"))
-    found = task(lead=Auroc(), metrics=[MacroF1()])
-    assert found.evaluate(rows, readouts, stored).equals(found.evaluate(rows, readouts, BINARY))

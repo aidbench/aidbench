@@ -11,31 +11,36 @@ balanced setting): none under `min_words` words (`len(text.split())` of the raw 
 the margin is at most the cut of the text's word bin; else ai when the AI logit is at least the
 AI-assisted one, mixed when not. No `amount`."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector
 from aidbench.detectors.vibeflow.prep import clean
 
 SHAPE = 64  # padded lengths are a multiple of it, its `fixed_inference_shapes`
 
 
-class VibeflowMeta(DetectorMeta, frozen=True):
+class VibeflowDesc(Desc, frozen=True):
     repo: str
     revision: str
     max_length: int  # tokens with EOS; longer texts are truncated
 
 
 class Vibeflow(Detector[tuple[torch.Tensor, torch.Tensor, np.ndarray]]):
-    def meta(self) -> VibeflowMeta:
-        return VibeflowMeta(
+    def desc(self) -> VibeflowDesc:
+        return VibeflowDesc(
             variant="4b",
             version=1,
+            name="VibeFlow AI Slop",
+            size="4B",
             repo="vibeflowai/ai-slop",
             revision="69a0aa0dd53a00dae27df8760af52ca2e9630b59",
-            reference="https://huggingface.co/vibeflowai/ai-slop",
+            base="Qwen/Qwen3.5-4B-Base",
+            released=date(2026, 12, 5),
             license="Apache-2.0",
             batch_size=8,  # its 8,192-token budget at full length
             mixed=True,
@@ -45,26 +50,26 @@ class Vibeflow(Detector[tuple[torch.Tensor, torch.Tensor, np.ndarray]]):
     def load(self, device: torch.device) -> None:
         from aidbench.detectors.vibeflow.model import BACKBONE, VibeflowModel  # it imports peft
 
-        meta = self.meta()
-        cfg = VibeflowModel.config(meta.repo, meta.revision, "pytorch/config.json")
-        if cfg["max_len"] != meta.max_length:
-            raise ValueError(f"{meta.repo}: its texts are {cfg['max_len']} tokens")
+        desc = self.desc()
+        cfg = VibeflowModel.config(desc.repo, desc.revision, "pytorch/config.json")
+        if cfg["max_len"] != desc.max_length:
+            raise ValueError(f"{desc.repo}: its texts are {cfg['max_len']} tokens")
         self.eos = cfg["eos"]
-        policy = VibeflowModel.config(meta.repo, meta.revision, "pytorch/policy.json")
+        policy = VibeflowModel.config(desc.repo, desc.revision, "pytorch/policy.json")
         setting = policy["decision"]
         self.min_words = policy["min_words"]
         self.breaks = policy["word_breaks"]
         self.cuts = [policy["word_cutoffs"][setting][str(b)] for b in range(len(self.breaks) + 1)]
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision, subfolder=BACKBONE
+            desc.repo, revision=desc.revision, subfolder=BACKBONE
         )
-        self.model = VibeflowModel.load(meta.repo, meta.revision, policy["weights"], device)
+        self.model = VibeflowModel.load(desc.repo, desc.revision, policy["weights"], device)
 
     def prepare(self, texts: list[str]) -> tuple[torch.Tensor, torch.Tensor, np.ndarray]:
         """The padded ids, their lengths and the words of each raw text."""
-        meta = self.meta()
+        desc = self.desc()
         enc = self.tokenizer([clean(t) for t in texts], add_special_tokens=False, verbose=False)
-        ids = [[*row[: meta.max_length - 1], self.eos] for row in enc["input_ids"]]
+        ids = [[*row[: desc.max_length - 1], self.eos] for row in enc["input_ids"]]
         lengths = torch.tensor([len(row) for row in ids])
         width = SHAPE * -(-int(lengths.max()) // SHAPE)
         batch = torch.full((len(ids), width), self.eos)

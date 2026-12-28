@@ -6,22 +6,32 @@ from pathlib import Path
 import polars as pl
 import yaml
 from huggingface_hub import HfApi, snapshot_download
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel
 
+from aidbench.detector import Metadata
 from aidbench.errors import AidbError
 
 RESULTS_REPO = "aidbench/results"  # the official results, the latest per split
 
 
 class Stamp(BaseModel, frozen=True):
-    detector: str
-    variant: str
-    meta: dict[str, JsonValue]  # the detector's meta; only its `version` is checked
+    metadata: Metadata  # of the detector; the rest of its description is in the code
     source: str
     split: str
     revision: str | None  # the aidbench/data revision, null for a source built locally
     rows: int
-    aidbench: str  # the package version that scored them, recorded only
+
+    @property
+    def detector(self) -> str:
+        return self.metadata.detector
+
+    @property
+    def variant(self) -> str:
+        return self.metadata.variant
+
+    @property
+    def version(self) -> int:
+        return self.metadata.version
 
     def path(self, root: Path, suffix: str) -> Path:
         return root / self.detector / self.variant / self.source / f"{self.split}.{suffix}"
@@ -35,10 +45,6 @@ class Stamp(BaseModel, frozen=True):
         if self.rows != fresh.rows:
             return f"data changed ({self.rows:,} → {fresh.rows:,} rows)"
         return None
-
-    @property
-    def version(self) -> JsonValue:
-        return self.meta.get("version")
 
     @staticmethod
     def load(path: Path) -> Stamp:

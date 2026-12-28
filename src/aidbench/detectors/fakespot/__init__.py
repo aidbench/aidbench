@@ -3,9 +3,11 @@
 spaces collapsed."""
 
 import re
+from datetime import date
 from html import unescape
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 MARKDOWN = [  # `clean_markdown`, in its order
     (r"```.*?```", "", re.DOTALL),  # code blocks
@@ -24,13 +26,18 @@ MARKDOWN = [  # `clean_markdown`, in its order
 
 
 class Fakespot(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="roberta-base-v1",
             version=1,
+            name="Fakespot",
+            size="125M",
             repo="fakespot-ai/roberta-base-ai-text-detection-v1",
             revision="f9cdb14d1f8b105f597d80fa7b56f20c6ea0e9db",
-            reference="https://huggingface.co/fakespot-ai/roberta-base-ai-text-detection-v1",
+            base="FacebookAI/roberta-base",
+            released=date(2025, 2, 25),
+            # the repository of APOLLO, with its technical report
+            links=[Link(kind="report", url="https://github.com/fakespot-ai/apollodft")],
             license="Apache-2.0",
             batch_size=128,
             mixed=False,

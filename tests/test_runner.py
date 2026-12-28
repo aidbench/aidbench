@@ -8,7 +8,7 @@ from fakes.toy import ROWS
 from polars.testing import assert_frame_equal
 
 from aidbench.catalog import Catalog
-from aidbench.detector import READOUTS, Detector, DetectorMeta
+from aidbench.detector import READOUTS, Desc, Detector
 from aidbench.results import Readouts
 from aidbench.runner import Runner
 
@@ -82,14 +82,6 @@ def test_new_version_scores_again(catalog: Catalog, tmp_path: Path) -> None:
     [found] = run(again, catalog, tmp_path)
     assert again.scored == len(ROWS)
     assert [stored.stamp for stored in Readouts.scan(tmp_path)] == [found.stamp]
-
-
-def test_other_meta_changes_keep_the_readouts(catalog: Catalog, tmp_path: Path) -> None:
-    """Only the version says the readouts changed."""
-    run(Counting(batch_size=2), catalog, tmp_path)
-    again = Counting(batch_size=3)
-    run(again, catalog, tmp_path)
-    assert again.scored == 0
 
 
 @pytest.mark.parametrize("update", [{"revision": "abc"}, {"rows": 3}])
@@ -179,7 +171,7 @@ class Undeclared(Right):
 
 
 class BinarySayingMixed(Right):
-    def meta(self) -> DetectorMeta:
+    def desc(self) -> Desc:
         return COMMON.model_copy(update={"mixed": False})
 
 

@@ -7,6 +7,8 @@ export interface Shown {
   group?: string;
   /** a lower value is better */
   lower?: boolean;
+  /** a fact of the detector, not a result: no better or worse, so no tint and no arrow */
+  plain?: boolean;
   /** what a reader is told on hover */
   about: string;
 }
@@ -19,6 +21,13 @@ const FLAGGED = 'flagged by own verdict';
 
 /** A column without an entry is shown under its own name, untinted. */
 export const COLUMNS: Record<string, Shown> = {
+  size: {
+    label: 'size',
+    plain: true,
+    about:
+      'The size of the model as its authors name it, in parameters: 9B is nine billion. A ' +
+      'dash is a detector without a model.',
+  },
   'tpr@1%fpr': {
     label: 'TPR @ 1% FPR',
     about:

@@ -1,6 +1,6 @@
 import polars as pl
 
-from aidbench.detector import DetectorMeta
+from aidbench.detector import Metadata
 from aidbench.metric import NONE, Metric
 
 REFERENCE = {"human": "human", "edited": "mixed", "generated": "ai"}  # `cls` as a verdict
@@ -13,7 +13,7 @@ class MacroF1(Metric, frozen=True):
     def name(self) -> str:
         return "f1"
 
-    def applies(self, detector: DetectorMeta) -> bool:
+    def applies(self, detector: Metadata) -> bool:
         """Only to three-way detectors: a binary one never says mixed."""
         return detector.mixed
 

@@ -3,11 +3,13 @@
 that logit."""
 
 import re
+from datetime import date
 
 import numpy as np
 import torch
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 SPECIAL = r"(\<pad\>)|(\<s\>)|(\<\/s\>)|(\<unk\>)|(\<\|endoftext\|\>)"
 DETOKENIZE = [  # `_tokenization_norm`, in its order
@@ -35,13 +37,24 @@ DETOKENIZE = [  # `_tokenization_norm`, in its order
 
 
 class Mage(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="longformer-base",
             version=1,
+            name="MAGE",
+            size="149M",
             repo="yaful/MAGE",
             revision="0d82ca0fdf6ebef5babb813cc11bd8eb2552c846",
-            reference="https://huggingface.co/yaful/MAGE",
+            base="allenai/longformer-base-4096",
+            released=date(2024, 5, 22),
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2305.13242",
+                    title="Li et al., ACL 2024",
+                ),
+                Link(kind="code", url="https://github.com/yafuly/MAGE"),
+            ],
             license="Apache-2.0",
             batch_size=16,  # 16 x 4,096 tokens fits
             mixed=False,
@@ -88,4 +101,4 @@ class Mage(Classifier):
         return " ".join(text.split())
 
     def score(self, logits: np.ndarray) -> np.ndarray:
-        return logits[:, self.meta().ai_index]
+        return logits[:, self.desc().ai_index]

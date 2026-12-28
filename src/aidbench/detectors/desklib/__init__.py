@@ -1,20 +1,27 @@
 """Desklib v1.01: DeBERTa-v3-large trained on RAID, mean pooling and one logit, P(AI)."""
 
+from datetime import date
+
 import torch
 from transformers import AutoTokenizer
 
-from aidbench.classifier import Classifier, ClassifierMeta
+from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 from aidbench.detectors.desklib.model import DesklibModel
 
 
 class Desklib(Classifier):
-    def meta(self) -> ClassifierMeta:
-        return ClassifierMeta(
+    def desc(self) -> ClassifierDesc:
+        return ClassifierDesc(
             variant="deberta-v3-large",
             version=1,
+            name="Desklib v1.01",
+            size="434M",
             repo="desklib/ai-text-detector-v1.01",
             revision="5fdea974cd4287c61674951ec78803aa274e2fb7",
-            reference="https://huggingface.co/desklib/ai-text-detector-v1.01",
+            base="microsoft/deberta-v3-large",
+            released=date(2025, 2, 17),
+            links=[Link(kind="code", url="https://github.com/desklib/ai-text-detector")],
             license="MIT",
             batch_size=32,
             mixed=False,
@@ -28,6 +35,6 @@ class Desklib(Classifier):
 
     def load(self, device: torch.device) -> None:
         """Its card's own model class, not an `AutoModelForSequenceClassification`."""
-        meta = self.meta()
-        self.tokenizer = AutoTokenizer.from_pretrained(meta.repo, revision=meta.revision)  # ty: ignore[invalid-assignment]
-        self.model = DesklibModel(meta.repo, meta.revision).to(device).eval()
+        desc = self.desc()
+        self.tokenizer = AutoTokenizer.from_pretrained(desc.repo, revision=desc.revision)  # ty: ignore[invalid-assignment]
+        self.model = DesklibModel(desc.repo, desc.revision).to(device).eval()

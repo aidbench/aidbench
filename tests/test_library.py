@@ -12,8 +12,8 @@ from polars.testing import assert_frame_equal
 
 from aidbench import (
     Catalog,
+    Desc,
     Detector,
-    DetectorMeta,
     Leaderboard,
     Local,
     Markdown,
@@ -48,8 +48,8 @@ class Checkpoint(Detector[list[str]]):
     def name(self) -> str:
         return "mine"
 
-    def meta(self) -> DetectorMeta:
-        return DetectorMeta(variant=self.run, version=1, batch_size=3, mixed=True)
+    def desc(self) -> Desc:
+        return Desc(variant=self.run, version=1, batch_size=3, mixed=True)
 
     def columns(self) -> pl.Schema:
         return pl.Schema({"length": pl.Int32})

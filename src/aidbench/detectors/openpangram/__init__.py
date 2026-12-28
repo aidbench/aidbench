@@ -10,19 +10,21 @@
 AI share under 10%, else ai when the degree is over 0.65 or the AI share over 60%, else mixed.
 A text with no tokens scores `EMPTY`, human: its runner needs at least one."""
 
+from datetime import date
+
 import numpy as np
 import polars as pl
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector
 from aidbench.detectors.openpangram.model import OpenPangramModel
 
 AI = 2  # token classes: Human, AI-Assisted, AI-Generated
 EMPTY = 0.0  # the score of a text with no tokens
 
 
-class OpenPangramMeta(DetectorMeta, frozen=True):
+class OpenPangramDesc(Desc, frozen=True):
     repo: str
     revision: str
     max_length: int  # tokens of one copy; longer texts are truncated
@@ -33,13 +35,16 @@ type Batch = tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, int]
 
 
 class OpenPangram(Detector[Batch]):
-    def meta(self) -> OpenPangramMeta:
-        return OpenPangramMeta(
+    def desc(self) -> OpenPangramDesc:
+        return OpenPangramDesc(
             variant="0.8b",
             version=1,
+            name="OpenPangram-0.8B",
+            size="0.8B",
             repo="sandeshrajx/openpangram-0.8b",
             revision="6c0d1511a3654daa17e17e35ad396c4143bec642",
-            reference="https://huggingface.co/sandeshrajx/openpangram-0.8b",
+            base="Qwen/Qwen3.5-0.8B",
+            released=date(2026, 12, 10),
             license="Apache-2.0",
             batch_size=32,
             mixed=True,
@@ -47,11 +52,11 @@ class OpenPangram(Detector[Batch]):
         )
 
     def load(self, device: torch.device) -> None:
-        meta = self.meta()
+        desc = self.desc()
         self.tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(  # ty: ignore[invalid-assignment]
-            meta.repo, revision=meta.revision
+            desc.repo, revision=desc.revision
         )
-        self.model = OpenPangramModel.load(meta.repo, meta.revision, device)
+        self.model = OpenPangramModel.load(desc.repo, desc.revision, device)
 
     @staticmethod
     def expectation(logits: torch.Tensor) -> np.ndarray:
@@ -61,12 +66,12 @@ class OpenPangram(Detector[Batch]):
         return ((p @ bins) / (p.shape[-1] - 1)).cpu().numpy()
 
     def prepare(self, texts: list[str]) -> Batch:
-        meta = self.meta()
+        desc = self.desc()
         enc = self.tokenizer(
             texts, add_special_tokens=False, return_offsets_mapping=True, verbose=False
         )
         ids = [
-            [i for i, (a, b) in zip(row, spans, strict=True) if a != b][: meta.max_length]
+            [i for i, (a, b) in zip(row, spans, strict=True) if a != b][: desc.max_length]
             for row, spans in zip(enc["input_ids"], enc["offset_mapping"], strict=True)
         ]
         real = [j for j, row in enumerate(ids) if row]

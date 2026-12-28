@@ -5,13 +5,13 @@ from typing import Literal
 import polars as pl
 import torch
 
-from aidbench.detector import Detector, DetectorMeta
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.slopscore.model import Scorer
 
 type Part = Literal["words", "contrast", "trigrams"]
 
 
-class SlopScoreMeta(DetectorMeta, frozen=True):
+class SlopScoreDesc(Desc, frozen=True):
     weights: dict[Part, float]
     ranges: dict[Part, tuple[float, float]]  # upstream leaderboard's min and max, widened by 10%
     cut: float  # upstream's verdict: slop above it
@@ -19,13 +19,19 @@ class SlopScoreMeta(DetectorMeta, frozen=True):
 
 
 class SlopScore(Detector[list[float]]):
-    def meta(self) -> SlopScoreMeta:
-        return SlopScoreMeta(
+    def desc(self) -> SlopScoreDesc:
+        return SlopScoreDesc(
             variant="base",
             version=2,
+            name="slop-score",
             repo=None,
             revision=None,
-            reference="https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514",
+            links=[
+                Link(
+                    kind="code",
+                    url="https://github.com/sam-paech/slop-score/tree/289264ab2a0df1358ef81ced3c259610ea709514",
+                )
+            ],
             license="MIT",
             batch_size=256,
             mixed=False,
@@ -41,9 +47,9 @@ class SlopScore(Detector[list[float]]):
 
     def load(self, device: torch.device) -> None:
         """Ignores `device`: regexes and set lookups, in the loader processes."""
-        meta = self.meta()
-        self.cut = meta.cut
-        self.scorer = Scorer(dict(meta.weights), dict(meta.ranges))
+        desc = self.desc()
+        self.cut = desc.cut
+        self.scorer = Scorer(dict(desc.weights), dict(desc.ranges))
 
     def prepare(self, texts: list[str]) -> list[float]:
         return [self.scorer.score(text) for text in texts]
