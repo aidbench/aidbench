@@ -16,10 +16,6 @@ concurrency:
 
 jobs:
   build:
-    # a pull request of a fork has no token for the gated eval sets
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -36,8 +32,6 @@ jobs:
           save-cache: false  # reads the test job's cache: its own would replace it with less
       - run: uv sync --locked --no-dev  # a base install, without the detectors extra
       - run: uv run --no-sync aidb site
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # editlens and maabench are gated: built with it
       - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
