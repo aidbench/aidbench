@@ -21,9 +21,12 @@
   box-sizing: border-box;
 }
 
-/* room for the scrollbar on a short page too: the bar does not move from page to page */
+/* room for the scrollbar on a short page too: the bar does not move from page to page; a phone
+   on its side does not enlarge the text */
 html {
   scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -361,6 +364,11 @@ tbody th {
   background: var(--paper);
 }
 
+/* the titles that scroll pass under it: one that explains itself would be drawn over it */
+thead .name {
+  z-index: 1;
+}
+
 tbody tr + tr > * {
   border-top: 1px solid var(--rule);
 }
@@ -466,6 +474,11 @@ thead .sorted {
   font-weight: 650;
 }
 
+/* a fact of a detector under its name: on a phone, where its column is not shown */
+.under {
+  display: none;
+}
+
 /* which way is better, after a title */
 .way {
   margin-left: 3px;
@@ -481,7 +494,7 @@ thead .sorted {
   background: color-mix(in oklab, var(--worse) calc(var(--t) * 46%), var(--paper));
 }
 
-/* a title that explains itself on hover or focus */
+/* a title that explains itself */
 .tip {
   position: relative;
   cursor: help;
@@ -498,7 +511,7 @@ thead .sorted {
   position: absolute;
   top: calc(100% + 9px);
   right: -12px;
-  z-index: 1; /* over the names, which are sticky */
+  z-index: 2; /* over the names, which are sticky */
   width: max-content; /* a short one is as wide as its line */
   max-width: 270px;
   padding: 8px 11px;
@@ -513,9 +526,17 @@ thead .sorted {
   pointer-events: none;
 }
 
-.tip:hover .bubble,
-.tip:focus .bubble {
+/* shown to a keyboard on its title, and to a tap, which the title's script marks */
+.tip:focus-visible .bubble,
+.tip.open .bubble {
   visibility: visible;
+}
+
+/* and to a mouse over it: a touch screen has no hover, and keeps one where the last tap was */
+@media (hover: hover) {
+  .tip:hover .bubble {
+    visibility: visible;
+  }
 }
 
 /* the first column's opens to the right: there is no room to its left */
@@ -654,10 +675,24 @@ thead .sorted {
   transform: translateX(-50%);
 }
 
+/* a size, of a dot or a tick, is --x of 0..1 along the scale, which starts at --scale of the
+   plot's width */
+.frontier .point,
+.frontier .size {
+  left: calc(var(--scale) + (100% - var(--scale)) * var(--x));
+}
+
+/* a detector without a model, and the tick that says so: in a column before the scale */
+.frontier .bare {
+  left: var(--bare);
+}
+
+/* the line's box is the scale */
 .frontier svg {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  top: 0;
+  left: var(--scale);
+  width: calc(100% - var(--scale));
   height: 100%;
   overflow: visible;
 }
@@ -741,9 +776,15 @@ thead .sorted {
   left: auto;
 }
 
-.frontier .point:hover .about,
-.frontier .point:focus .about {
+.frontier .point:focus-visible .about {
   visibility: visible;
+}
+
+/* a touch screen has no hover: a tap on a dot goes to its page */
+@media (hover: hover) {
+  .frontier .point:hover .about {
+    visibility: visible;
+  }
 }
 
 .frontier .axis {
@@ -752,4 +793,178 @@ thead .sorted {
   color: var(--muted);
   font-size: 0.78rem;
   text-align: center;
+}
+
+/* ---------- a phone ---------- */
+
+/* less around everything, so that a board's first rows are on the first screen and its first
+   metrics are in view beside the names */
+@media (max-width: 640px) {
+  .bar-in,
+  .hero,
+  main,
+  .site-footer {
+    padding-inline: 16px;
+  }
+
+  main {
+    padding-top: 14px;
+  }
+
+  /* the places off the site are their marks alone, beside the name: the bar is two rows. The
+     names are not shown but are still read out */
+  .out {
+    gap: 18px;
+  }
+
+  .out a {
+    gap: 0;
+    font-size: 0;
+  }
+
+  .hero {
+    gap: 14px;
+    padding-top: 22px;
+    padding-bottom: 18px;
+  }
+
+  .hero h1 {
+    margin-bottom: 6px;
+    font-size: 1.65rem;
+  }
+
+  .hero .lead {
+    font-size: 1rem;
+  }
+
+  /* what the site holds is a line of counts, without the bar of the texts */
+  .texts {
+    display: none;
+  }
+
+  .holds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+  }
+
+  .holds div {
+    display: flex;
+    gap: 5px;
+  }
+
+  .holds dd {
+    padding-left: 0;
+  }
+
+  .holds div + div > * {
+    border-top: 0;
+  }
+
+  /* a table: smaller, its cells closer */
+  table {
+    font-size: 0.81rem;
+  }
+
+  th,
+  td {
+    padding: 5px 6px;
+  }
+
+  thead th {
+    font-size: 0.72rem;
+  }
+
+  tfoot > tr > * {
+    font-size: 0.74rem;
+  }
+
+  .gap {
+    padding-left: 12px;
+  }
+
+  /* a metric's column is as wide as what is in it, and its error is under its number */
+  thead .metric {
+    width: auto;
+  }
+
+  .err {
+    display: block;
+    margin-left: 0;
+    line-height: 1.15;
+  }
+
+  /* the place stays in view with the name, which is of one width: a long name folds */
+  .rank {
+    position: sticky;
+    left: 0;
+    width: 26px;
+    min-width: 26px;
+    padding-left: 0;
+    background: var(--paper);
+  }
+
+  .rank + .name {
+    left: 26px; /* the place's width */
+    min-width: 7.4rem;
+    max-width: 7.4rem;
+    line-height: 1.25;
+    white-space: normal;
+  }
+
+  /* over the name's title: its explanation is in it */
+  thead .rank {
+    z-index: 2;
+  }
+
+  /* a fact of a detector is under its name, not in a column */
+  .plain {
+    display: none;
+  }
+
+  .under {
+    display: block;
+    color: var(--muted);
+    font-size: 0.85em;
+    font-weight: 400;
+  }
+
+  /* an explanation is a strip at the window's foot: a table that scrolls would cut a bubble */
+  .bubble,
+  .rank .bubble {
+    position: fixed;
+    top: auto;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    width: auto;
+    max-width: none;
+  }
+
+  /* the chart is as wide as the window and does not scroll: the column without a model and
+     the scale's start have a larger share of the plot, so that their ticks' names stand
+     apart, and the names are smaller */
+  .frontier .plot {
+    --bare: 6%;
+    --scale: 22%;
+    min-width: 0;
+  }
+
+  .frontier .axis {
+    min-width: 0;
+  }
+
+  .frontier .tick,
+  .frontier .label {
+    font-size: 0.72rem;
+  }
+
+  /* what a dot is, in the same strip */
+  .frontier .about,
+  .frontier .end .about {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+  }
 }

@@ -1,5 +1,7 @@
 ---
-/* A title that explains itself on hover or focus; its dashed underline says it does. */
+/* A title that explains itself; its dashed underline says it does. To a mouse over it and to a
+   keyboard on it, which the stylesheet sees; on a touch screen to a tap, which the script
+   marks. */
 interface Props {
   /** of the explanation: one per page */
   id: string;
@@ -12,3 +14,27 @@ const { id, about } = Astro.props;
 <span class="tip" tabindex="0" aria-describedby={id}
   ><slot /><span class="bubble" role="tooltip" id={id}>{about}</span></span
 >
+
+<script>
+  /* On a touch screen a tap on a title opens its explanation, and the next touch anywhere
+     closes it: on the title again too. Hover and focus do not do there: a phone keeps both
+     where the last tap was, so the explanation would never close. */
+  let open: Element | null = null;
+  let closed: Element | null = null; // by the touch that is on
+
+  addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    closed = open;
+    open?.classList.remove('open');
+    open = null;
+  });
+
+  // a touch that ends where it began: one that scrolls is cancelled and does not end
+  addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'mouse') return;
+    const tip = (event.target as Element).closest('.tip');
+    if (!tip || tip === closed) return;
+    tip.classList.add('open');
+    open = tip;
+  });
+</script>
