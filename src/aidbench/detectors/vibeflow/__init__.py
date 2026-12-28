@@ -18,7 +18,7 @@ import polars as pl
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Desc, Detector
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.vibeflow.prep import clean
 
 SHAPE = 64  # padded lengths are a multiple of it, its `fixed_inference_shapes`
@@ -40,7 +40,8 @@ class Vibeflow(Detector[tuple[torch.Tensor, torch.Tensor, np.ndarray]]):
             repo="vibeflowai/ai-slop",
             revision="69a0aa0dd53a00dae27df8760af52ca2e9630b59",
             base="Qwen/Qwen3.5-4B-Base",
-            released=date(2026, 12, 5),
+            released=date(2026, 12, 4),
+            links=[Link(kind="demo", url="https://vibeflow.ai/ai-detector/")],
             license="Apache-2.0",
             batch_size=8,  # its 8,192-token budget at full length
             mixed=True,

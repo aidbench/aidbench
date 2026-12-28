@@ -16,7 +16,7 @@ class Radar(Classifier):
             repo="TrustSafeAI/RADAR-Vicuna-7B",
             revision="4ff1f23a69a36aa1df47b0933be6279f1b896c9b",
             base="FacebookAI/roberta-large",
-            released=date(2023, 11, 7),
+            released=date(2023, 6, 24),
             links=[
                 Link(
                     kind="paper",
@@ -24,6 +24,11 @@ class Radar(Classifier):
                     title="Hu et al., NeurIPS 2023",
                 ),
                 Link(kind="blog", url="https://research.ibm.com/blog/AI-forensics-attribution"),
+                Link(kind="code", url="https://github.com/IBM/RADAR"),
+                Link(
+                    kind="demo",
+                    url="https://huggingface.co/spaces/TrustSafeAI/RADAR-AI-Text-Detector",
+                ),
             ],
             license="non-commercial",
             batch_size=64,

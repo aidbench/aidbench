@@ -18,6 +18,7 @@ BOILERPLATE = ("Sure", "Here", "Abstract", "Title", "I'm happy to help", "Certai
 BUCKETS = 4  # of both heads: 0 is human, the last one AI
 LINKS = [  # of both models
     Link(kind="paper", url="https://arxiv.org/abs/2510.03154", title="Thai et al., ICLR 2026"),
+    Link(kind="blog", url="https://www.pangram.com/blog/introducing-open-pangram"),
     Link(kind="code", url="https://github.com/pangramlabs/EditLens"),
 ]
 
@@ -55,7 +56,7 @@ class EditLensRoberta(EditLens):
             repo="pangram/editlens_roberta-large",
             revision="f93e1ace74528cfb48f337ab2fe946fb71a728cb",
             base="FacebookAI/roberta-large",
-            released=date(2026, 3, 21),
+            released=date(2026, 3, 17),
             links=LINKS,
             license="CC-BY-NC-SA-4.0",
             batch_size=64,
@@ -99,7 +100,7 @@ class EditLensLlama(EditLens):
             revision="b4a297be1d4c36a2a02c7709ae12f3c6626fae58",
             base="meta-llama/Llama-3.2-3B",
             base_revision="13afe5124825b4f3751f836b40dafda64c1ed062",
-            released=date(2026, 11, 10),
+            released=date(2026, 3, 17),
             links=LINKS,
             license="CC-BY-NC-SA-4.0",
             batch_size=32,

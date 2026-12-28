@@ -18,6 +18,7 @@ import polars as pl
 import torch
 
 from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 from aidbench.detectors.paratrace.prep import prepare
 
 STRIDE = 128  # tokens shared by consecutive windows
@@ -35,6 +36,10 @@ class Paratrace(Classifier):
             revision="c91e6536285ca3a7cec4b674425ea5167daed46e",
             base="Qwen/Qwen3-4B-Base",
             released=date(2026, 11, 17),
+            links=[
+                Link(kind="report", url="https://paratrace.net/benchmarks"),
+                Link(kind="demo", url="https://paratrace.net/"),
+            ],
             license="CC-BY-NC-SA-4.0",
             batch_size=16,  # texts per predict, and windows per forward pass: its default
             mixed=False,

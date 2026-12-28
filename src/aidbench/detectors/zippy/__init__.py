@@ -19,7 +19,14 @@ class Zippy(Detector[list[float]]):
             name="ZipPy",
             repo=None,
             revision=None,
-            links=[Link(kind="code", url="https://pypi.org/project/thinkst-zippy/0.1.3/")],
+            links=[
+                Link(
+                    kind="blog",
+                    url="https://blog.thinkst.com/2023/06/meet-zippy-a-fast-ai-llm-text-detector.html",
+                ),
+                Link(kind="code", url="https://pypi.org/project/thinkst-zippy/0.1.3/"),  # as run
+                Link(kind="code", url="https://github.com/thinkst/zippy"),
+            ],
             license="MIT",
             batch_size=256,
             mixed=False,

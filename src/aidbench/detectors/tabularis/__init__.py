@@ -7,6 +7,7 @@ import unicodedata
 from datetime import date
 
 from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 ZERO_WIDTH = re.compile(
     "[\N{ZERO WIDTH SPACE}-\N{RIGHT-TO-LEFT MARK}\N{WORD JOINER}"
@@ -26,6 +27,8 @@ class Tabularis(Classifier):
             revision="4bf4a146a66df346e5b54e4b5ebda3fee1a19a86",
             base="answerdotai/ModernBERT-base",
             released=date(2026, 5, 20),
+            # its RAID submission, with the leaderboard's own scores
+            links=[Link(kind="report", url="https://github.com/liamdugan/raid/pull/137")],
             license="MIT",
             batch_size=128,
             mixed=False,

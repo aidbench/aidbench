@@ -58,7 +58,10 @@ class Ouroboros(Detector[Batch]):
             revision="04e03a11d40d4d330a66162158f42ce217c5f4ce",
             base="Qwen/Qwen3-1.7B-Base",
             released=date(2026, 10, 2),
-            links=[Link(kind="code", url="https://github.com/Jourdelune/ouroboros-detector")],
+            links=[
+                Link(kind="code", url="https://github.com/Jourdelune/ouroboros-detector"),
+                Link(kind="demo", url="https://huggingface.co/spaces/Jour/ouroboros"),
+            ],
             license="Apache-2.0",
             batch_size=16,
             mixed=True,

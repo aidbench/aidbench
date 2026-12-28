@@ -3,6 +3,7 @@
 from datetime import date
 
 from aidbench.classifier import Classifier, ClassifierDesc
+from aidbench.detector import Link
 
 
 class ModernBert(Classifier):
@@ -16,6 +17,13 @@ class ModernBert(Classifier):
             revision="a6efd4bf6ecd852f332b2569ae0f98cae13b7985",
             base="answerdotai/ModernBERT-base",
             released=date(2026, 8, 11),
+            links=[
+                Link(
+                    kind="blog",
+                    url="https://magazine.sebastianraschka.com/p/ai-detector-from-scratch",
+                ),
+                Link(kind="code", url="https://github.com/rasbt/ai-detector-from-scratch"),
+            ],
             license="Apache-2.0",
             batch_size=16,  # 16 x 8,192 tokens fits
             mixed=False,

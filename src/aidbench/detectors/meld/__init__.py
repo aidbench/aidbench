@@ -6,7 +6,7 @@ from datetime import date
 import polars as pl
 import torch
 
-from aidbench.detector import Desc, Detector
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.meld.model import Scorer, Windows
 
 
@@ -27,6 +27,14 @@ class Meld(Detector[Windows]):
             revision="1f6b099630b909a11fb9257f682c1eb41ba1f183",
             base="jhu-clsp/ettin-encoder-1b",
             released=date(2026, 11, 30),
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2605.06903",
+                    title="Li et al., arXiv 2026",
+                ),
+                Link(kind="demo", url="https://huggingface.co/spaces/anon-review-meld-2026/meld"),
+            ],
             license="MIT",
             batch_size=16,  # texts per predict, and windows per forward pass
             mixed=False,

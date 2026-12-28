@@ -50,7 +50,8 @@ class Desc(BaseModel, frozen=True):
     repo: str | None = None  # the weights on HF
     revision: str | None = None  # the weights revision
     base: str | None = None  # the model it was trained from, on HF
-    released: date | None = None  # when the weights at `revision` were committed
+    # the day (UTC) the weight files at `revision` were committed, not the day of the revision
+    released: date | None = None
     license: str = ""  # of the weights
     links: list[Link] = []  # its papers, reports, posts and code
     batch_size: int

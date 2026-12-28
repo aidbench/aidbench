@@ -18,8 +18,13 @@ import torch
 from torch.nn.utils.rnn import pad_sequence
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Desc, Detector
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.mesmer.model import MesmerModel
+
+LINKS = [  # of both models
+    Link(kind="blog", url="https://news.ycombinator.com/item?id=50381455"),
+    Link(kind="demo", url="https://mesmer.tools/free-tools/ai-text-detector"),
+]
 
 
 class MesmerDesc(Desc, frozen=True):
@@ -87,6 +92,7 @@ class Mesmer4b(Mesmer):
             revision="3bd3fa3ccb92a55bd9492f6eee981b5aec004af7",
             base="Qwen/Qwen3.5-4B-Base",
             released=date(2026, 11, 5),
+            links=LINKS,
             license="CC-BY-NC-SA-4.0",
             batch_size=16,  # its 16,384-token budget at full length
             mixed=True,
@@ -106,6 +112,7 @@ class Mesmer9b(Mesmer):
             revision="27483f365c703c8706a45a40355f55b8f93f7014",
             base="Qwen/Qwen3.5-9B-Base",
             released=date(2026, 11, 5),
+            links=LINKS,
             license="CC-BY-NC-SA-4.0",
             batch_size=16,  # its 16,384-token budget at full length
             mixed=True,

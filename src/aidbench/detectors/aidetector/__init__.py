@@ -15,7 +15,7 @@ import torch
 from torch.nn import functional as F
 from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
-from aidbench.detector import Desc, Detector
+from aidbench.detector import Desc, Detector, Link
 from aidbench.detectors.aidetector.model import Ginger
 
 POSITIONS = 65_536  # padded positions per forward pass, the batch budget of its GPU runner
@@ -44,6 +44,12 @@ class AiDetector(Detector[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
             revision="7acaf565f8a72962de3a77a9d199f8d5788348b8",
             base="Qwen/Qwen3.5-0.8B",
             released=date(2026, 11, 25),
+            links=[  # the author's benchmark notes, of this model and the 35B
+                Link(
+                    kind="report",
+                    url="https://huggingface.co/matthewagi/AI-Detector-35BA3B/blob/main/benchmark.md",
+                )
+            ],
             license="CC-BY-NC-SA-4.0",
             batch_size=32,
             mixed=False,
