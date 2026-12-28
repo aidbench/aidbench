@@ -48,9 +48,10 @@ class Report:
         tasks: list[str] | None = None,
         detectors: list[Detector] | None = None,
     ) -> pl.DataFrame:
-        """`task`, `detector`, `variant`, `stale` and `RESULTS`, a row per metric and scope: of
-        `tasks`, or of every task with readouts when None. `detectors` are the code's: readouts
-        of a variant not among them are skipped, those of another version are `stale`."""
+        """`task`, `detector`, `variant`, `stale`, `leaderboard` (the task's place, null for a
+        task off it) and `RESULTS`, a row per metric and scope: of `tasks`, or of every task
+        with readouts when None. `detectors` are the code's: readouts of a variant not among
+        them are skipped, those of another version are `stale`."""
         current = None
         if detectors is not None:
             current = {(d.name(), d.desc().variant): d.desc().version for d in detectors}
@@ -84,12 +85,14 @@ class Report:
                 continue
             old = current is not None and stamp.version != current[stamp.detector, stamp.variant]
             for name, kept in rows.items():
-                results = self.catalog.task(name)[1].evaluate(kept, found.frame, stamp.metadata)
+                task = self.catalog.task(name)[1]
+                results = task.evaluate(kept, found.frame, stamp.metadata)
                 labels = {"task": name, "detector": stamp.detector, "variant": stamp.variant}
                 parts.append(
                     results.select(
                         *[pl.lit(v).alias(k) for k, v in labels.items()],
                         pl.lit(old).alias("stale"),
+                        pl.lit(task.leaderboard, pl.String).alias("leaderboard"),
                         *RESULTS,
                     )
                 )
@@ -97,7 +100,13 @@ class Report:
             if len(found) > 1:
                 log.warning(f"{label}: splits scored by {len(found)} versions, rerun them")
         schema = pl.Schema(
-            {"task": pl.String, "detector": pl.String, "variant": pl.String, "stale": pl.Boolean}
+            {
+                "task": pl.String,
+                "detector": pl.String,
+                "variant": pl.String,
+                "stale": pl.Boolean,
+                "leaderboard": pl.String,
+            }
         )
         return pl.concat(parts) if parts else pl.DataFrame(schema=schema | RESULTS)
 

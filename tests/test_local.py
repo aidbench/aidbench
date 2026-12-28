@@ -19,7 +19,7 @@ ROWS = pl.DataFrame(
         "team": ["a", "b", "a"],
     }
 )
-TASK = Task(name="mine", split="test", lead=Auroc(), metrics=[])
+TASK = Task(name="mine", split="test", lead=Auroc(), metrics=[], leaderboard=None)
 
 
 def test_from_a_frame() -> None:

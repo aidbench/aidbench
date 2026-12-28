@@ -121,5 +121,6 @@ class OpAiBench(Source):
                     Spearman(readout="amount", target="ai_char_ratio"),
                     Gap(target="ai_char_ratio", by="version"),  # Pangram 4's Table 29
                 ],
+                leaderboard="fpr1",
             )
         ]

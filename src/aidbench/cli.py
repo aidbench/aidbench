@@ -166,10 +166,11 @@ def list_(
         )
         table.add_row(name, ", ".join(meta.splits), data, meta.license, meta.description)
     console.print(table)
-    table = listing("task", "split", "metrics")
+    table = listing("task", "split", "leaderboard", "metrics")
     for name, (source, task) in catalog.tasks.items():
         metrics = ", ".join(m.name() for m in task.reported())
-        table.add_row(name, f"{source.meta().name}/{task.split}", metrics)
+        split = f"{source.meta().name}/{task.split}"
+        table.add_row(name, split, task.leaderboard or "", metrics)
     console.print(table)
     table = listing("detector", "variant", "version", "name", "size", "license")
     for module in Detector.bundled() + ([detector] if detector else []):
@@ -312,7 +313,7 @@ def leaderboard(
     """Rank the detectors of a results folder.
 
     A row per detector variant, sorted by its tpr@1%fpr. A column is the mean over the eval sets
-    that report it, and a dash for a variant that lacks one of them."""
+    whose task is placed in it, and a dash for a variant that lacks one of them."""
     readouts, origin = fetched(folder, revision)
     board = Leaderboard(*evaluated(Report(catalog_of(sources)), readouts))
     formatter(format).write([board.table()])

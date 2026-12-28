@@ -11,4 +11,4 @@ class Clash(Toy):
         return super().meta().model_copy(update={"name": "clash"})
 
     def tasks(self) -> list[Task]:
-        return [Task(name="toy", split="test", lead=Auroc(), metrics=[])]
+        return [Task(name="toy", split="test", lead=Auroc(), metrics=[], leaderboard=None)]

@@ -121,5 +121,8 @@ class Beemo(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.01),
                 metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+                # off it: six of ten strong detectors flag 15% of its humans, crowd answers of
+                # 2023, so neither a 1% nor a 5% cut on them holds
+                leaderboard=None,
             )
         ]

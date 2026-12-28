@@ -1,11 +1,10 @@
-"""Detector variants side by side: a row each, a column the mean over the eval sets reporting it."""
+"""Detector variants side by side: a row each, a column the mean over the eval sets placed in it."""
 
 from collections.abc import Mapping
 
 import polars as pl
 
 from aidbench.detector import Desc
-from aidbench.metrics.bypass import Bypass
 from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.report import AUROC, FLAGGED, FOOTNOTE, STALE
@@ -25,24 +24,28 @@ class Leaderboard:
         descs: Mapping[tuple[str, str], Desc] | None = None,
         least: int = 100,
     ) -> None:
-        """The variants of a `Report.results` frame, ranked; a class column needs `least` rows.
-        `descs` are of the variants the code has, by detector and variant: a row has its name
-        and size from there, and without one its detector and variant, and no size."""
+        """The variants of a `Report.results` frame, ranked. A set counts in the columns of its
+        task's place, `leaderboard` in the frame, and in none without one; a class column needs
+        `least` rows. `descs` are of the variants the code has, by detector and variant: a row
+        has its name and size from there, and without one its detector and variant, and no
+        size."""
         scope, metric = pl.col("scope").cast(pl.String), pl.col("metric")
         ai = scope.is_in(["edited", "generated"])
-        humanized = results.filter(metric == Bypass().name())[
-            "task"
-        ].unique()  # the sets reporting it
+        place = pl.col("leaderboard")  # of the row's task; null for a task off the leaderboard
+        strict = place == "fpr1"
+        cut = place.is_in(["fpr1", "fpr5"])  # the sets with a cut on their own humans
         column = (
-            pl.when(metric.is_in([TPR, LOOSE, AUROC, F1]) & (scope == "all"))
+            pl.when((metric == TPR) & strict & (scope == "all"))
             .then(metric)
-            .when((metric == TPR) & ai & (pl.col("n") >= least))
+            .when(metric.is_in([LOOSE, AUROC, F1]) & cut & (scope == "all"))
+            .then(metric)
+            .when((metric == TPR) & strict & ai & (pl.col("n") >= least))
             .then(metric + " " + scope)
-            .when((metric == FLAGGED) & (scope == "human"))
+            .when((metric == FLAGGED) & (cut | (place == "human")) & (scope == "human"))
             .then(pl.lit(f"{FLAGGED} human"))
-            .when((metric == FLAGGED) & ai & pl.col("task").is_in(humanized.implode()))
+            .when((metric == FLAGGED) & (place == "humanizer") & ai)
             .then(pl.lit(f"{FLAGGED} humanized"))
-            .when((metric == FLAGGED) & ai)
+            .when((metric == FLAGGED) & (cut | (place == "ai")) & ai)
             .then(pl.lit(f"{FLAGGED} ai"))
         )
         # a value per variant, set and column: the classes of an AI flag rate weigh by their rows

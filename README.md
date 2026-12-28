@@ -103,32 +103,38 @@ $ aidb leaderboard results
                                                                ±         tpr@1%fpr  tpr@1%fpr  flagged  flagged    flagged
  detector           size  tpr@1%fpr      ±  tpr@5%fpr  tpr@5%fpr  auroc  generated     edited    human       ai  humanized     f1
  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- EcoSlop-9B           9B      0.840  0.002      0.909      0.003  0.968      0.884      0.741    0.035    0.902      0.722  0.536
- MELD v9.1            1B      0.824  0.004      0.885      0.018  0.970      0.875      0.712    0.013    0.850      0.195      —
- Mesmer 9B            9B      0.811  0.016      0.897      0.007  0.968      0.852      0.734    0.024    0.914      0.489  0.689
- VibeFlow AI Slop     4B      0.808  0.003      0.902      0.002  0.968      0.867      0.698    0.016    0.851      0.361  0.553
+ EcoSlop-9B           9B      0.914  0.002      0.926      0.002  0.971      0.969      0.810    0.027    0.901      0.722  0.533
+ MELD v9.1            1B      0.903  0.003      0.898      0.020  0.973      0.966      0.776    0.007    0.847      0.195      —
+ Mesmer 9B            9B      0.894  0.018      0.924      0.008  0.973      0.947      0.805    0.012    0.911      0.489  0.701
+ VibeFlow AI Slop     4B      0.881  0.003      0.919      0.002  0.971      0.953      0.764    0.006    0.844      0.361  0.551
  ...
  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- sets                            17                22                22         16         11       28       25          2     22
+ sets                            15                20                20         14         10       26       23          2     20
 ```
 
 A row is named and sized as the code describes its variant (`aidb list` shows the detector and
 variant behind a name): `size` is the model's size as its authors name it, a dash without a
 model. A variant the code doesn't have goes by its detector and variant, without a size.
 
-A column is the mean over the eval sets that report its metric, each set weighing the same; the
-last row counts them. A variant without readouts of one of those sets has a dash in the column.
+A column is the mean over the eval sets placed in it, each set weighing the same; the last row
+counts them. A task states its place in the code, its `leaderboard`, and `aidb list` shows it:
+`fpr1` or `fpr5` for a set with a cut on its own humans, `human` or `ai` for one that counts by
+the flag rate of those rows alone, `humanizer` for humanizer rewrites. A set without a place has
+its board and is in no column: beemo and wildoutlines, whose humans are not reliably human. A
+variant without readouts of one of a column's sets has a dash in the column.
 
-- `tpr@1%fpr`, the sort: of all AI rows, on the sets with humans enough for a 1% cut. `±` is
-  its standard error from the sampling of rows (the humans that set each cut, the AI rows above
-  it), not from the choice of sets: variants closer than that are not told apart.
-- `tpr@5%fpr` and `auroc`: on every set with humans and AI, the small ones included.
+- `tpr@1%fpr`, the sort: of all AI rows, on the `fpr1` sets, those with humans enough for a 1%
+  cut. `±` is its standard error from the sampling of rows (the humans that set each cut, the
+  AI rows above it), not from the choice of sets: variants closer than that are not told apart.
+- `tpr@5%fpr` and `auroc`: on the `fpr1` and `fpr5` sets, the small ones included.
   `± tpr@5%fpr` is the standard error of the first, as `±` is of `tpr@1%fpr`.
-- `tpr@1%fpr generated` and `edited`: of one class, on the sets with at least 100 rows of it.
+- `tpr@1%fpr generated` and `edited`: of one class, on the `fpr1` sets with at least 100 rows
+  of it.
 - `flagged human`, `ai`, `humanized`: the share its own verdict doesn't call human, of the
-  humans, of the AI rows, and of the AI rows of the humanizer sets (those that report `bypass`).
+  humans (the `fpr1`, `fpr5` and `human` sets), of the AI rows (the `fpr1`, `fpr5` and `ai`
+  sets), and of the AI rows of the `humanizer` sets.
 - `f1`: the macro-F1 of a three-way verdict (human, mixed, ai) against the row's class, on the
-  sets that report it. A dash is a detector whose verdict is only human or ai.
+  `fpr1` and `fpr5` sets. A dash is a detector whose verdict is only human or ai.
 
 A run uses the first GPU, or the CPU when there is none (`ACCELERATE_USE_CPU=1` forces it). On
 more GPUs, a copy of the model on each scores its share of the batches, with the same
@@ -185,7 +191,8 @@ scripts:
   eval set
 - `dataset/`: the datasets, and `dataset/<source>/`: where one is from and its eval sets
 - `dataset/<source>/<task>/`: an eval set's board, a row per variant, with the metrics the task
-  reports, each by the classes of its rows, ranked by the task's lead metric
+  reports, each by the classes of its rows, ranked by the task's lead metric; above it, where
+  the set counts on the leaderboard
 - `methodology/` and `submit/`: not written yet
 
 ```
@@ -258,7 +265,8 @@ of yours can read them.
 
 A module with a `Source`: its `build` returns the rows as a polars frame in the schema
 (`sample_id`, `text`, `cls` and the optional columns of `aidbench.Schema`), its `tasks` say how
-they are scored. A source without a `snapshot` in its meta is built on every load.
+they are scored and where each counts on a leaderboard. A source without a `snapshot` in its
+meta is built on every load.
 
 ```
 aidb build mydata --sources mypkg.mydata                    # rows per class
@@ -277,21 +285,25 @@ import polars as pl
 from aidbench import Catalog, Local, Report, Runner, Task
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 
 catalog = Catalog.bundled()  # or Catalog([...]): your own sources only
-catalog.add(
-    Local(  # rows you already have: a frame or a parquet file per split
-        name="tickets",
-        splits={"test": Path("data/tickets.parquet")},
-        tasks=[Task(name="tickets", split="test", lead=TprAtFpr(fpr=0.01), metrics=[Auroc()])],
-    )
+tickets = Task(
+    name="tickets",
+    split="test",
+    lead=TprAtFpr(fpr=0.01),
+    metrics=[Auroc()],
+    leaderboard=None,  # reported, and in no column of a leaderboard
 )
+# rows you already have: a frame or a parquet file per split
+catalog.add(Local(name="tickets", splits={"test": Path("data/tickets.parquet")}, tasks=[tickets]))
 short = Task(
     name="wasitai-short",  # your own task on a bundled source
     split="test",
     lead=TprAtFpr(fpr=0.01),
-    metrics=[Auroc(), Flagged()],
+    metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+    leaderboard="fpr1",  # counts where the sets with a 1% cut do
     where=pl.col("text").str.len_chars() < 500,
 )
 catalog.add_task("wasitai", short)
@@ -302,8 +314,9 @@ readouts = runner.run(["wasitai", "wasitai-short", "tickets"])
 results = Report(catalog).results(readouts)
 ```
 
-`results` is a polars frame: `task`, `detector`, `variant`, `stale`, `scope`, `metric`, `n`,
-`value` and `error`, the standard error of the metrics that estimate one.
+`results` is a polars frame: `task`, `detector`, `variant`, `stale`, `leaderboard` (the task's
+place), `scope`, `metric`, `n`, `value` and `error`, the standard error of the metrics that
+estimate one.
 
 - A detector is any instance: its constructor takes what it needs (a checkpoint, a config). One
   that isn't a module of its own overrides `name()`, which names its results folder.
@@ -315,6 +328,8 @@ results = Report(catalog).results(readouts)
   it keeps, without their text. A new task on a split reuses the split's readouts.
 - A task's `lead` is the metric the report shows it by, in a table with the other tasks of that
   lead; its `metrics` are in the results frame.
+- A task's `leaderboard` is its place on a leaderboard, and every task states one: `fpr1`,
+  `fpr5`, `human`, `ai`, `humanizer`, or `None` for a task that is in no column.
 - A metric of yours subclasses `aidbench.Metric`; one that reads a detector's own column
   returns `aidbench.metric.NONE` for a detector without it.
 - Progress goes to the `aidbench` logger at INFO; the CLI prints it, a library user configures
@@ -345,10 +360,13 @@ board.frame.filter(detector="runs")  # polars, a row per variant: assert on it, 
 - A row is a detector variant, so the checkpoints of one detector rank next to each other.
 - A column is over the tasks of the frame. A variant that lacks one of them has a null there:
   pass the same `tasks` to every `results` to rank on the sets all of them have.
-- A task of yours joins a column by the metric it reports: `TprAtFpr(fpr=0.01)` where the humans
-  support a 1% cut, `TprAtFpr(fpr=0.05)` and `Auroc()` on any set with humans, `Flagged()` for
-  the flag rates, `Bypass()` on a humanizer set. `Leaderboard(results, least=20)` lowers the
-  rows a class needs for its own column.
+- A task of yours joins the columns of its `leaderboard`, whatever else it reports: `fpr1` where
+  the humans support a 1% cut, `fpr5` on a smaller set with humans, `human` or `ai` for the flag
+  rate of the humans or of the AI rows alone, `humanizer` on a humanizer set. A place needs its
+  metrics, and a task without them is refused: `TprAtFpr(fpr=0.05)`, `Auroc()`, `Flagged()` and
+  `MacroF1()` for `fpr5`, `TprAtFpr(fpr=0.01)` too for `fpr1`, `Flagged()` for `human` and
+  `ai`, `Bypass()` and `Flagged()` for `humanizer`. `Leaderboard(results, least=20)` lowers
+  the rows a class needs for its own column.
 - `board.sets` has the number of sets of each column. Any other view (one set across detectors,
   another mean) is a polars expression on the results frame.
 - A format of your own is an `aidbench.Formatter` subclass: its `write(tables)` gets each

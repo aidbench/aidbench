@@ -72,6 +72,7 @@ class EvalSet(BaseModel, frozen=True):
     name: str
     split: str
     lead: str  # the metric that ranks its board
+    leaderboard: str | None  # its place on the leaderboard; None: it counts in no column
     rows: dict[str, int]  # per class, the classes it has
     generators: int | None  # the models of its AI rows; None when the source names none
     board: Sheet
@@ -86,6 +87,7 @@ class EvalSet(BaseModel, frozen=True):
             name=task.name,
             split=task.split,
             lead=task.lead.name(),
+            leaderboard=task.leaderboard,
             rows=report.counts(task.name),
             generators=models.n_unique() if len(models) else None,
             board=Sheet.of(report.board(results, task.name, descs)),

@@ -110,5 +110,6 @@ class Aitdna(Source):
                     Spearman(readout="amount", target="ai_share"),
                     Gap(target="ai_share", by=None),
                 ],
+                leaderboard="fpr5",
             )
         ]

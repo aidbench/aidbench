@@ -108,5 +108,6 @@ class SemDetect(Source):
                     Flagged(),
                     MacroF1(),
                 ],
+                leaderboard="fpr1",
             )
         ]

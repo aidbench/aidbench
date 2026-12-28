@@ -1,12 +1,30 @@
-"""A task: rows of one split of a source and the metrics reported on them, by class scope."""
+"""A task: rows of one split of a source, the metrics reported on them by class scope, and its
+place on the leaderboard."""
+
+from typing import Literal, Self
 
 import polars as pl
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from aidbench.detector import Metadata
 from aidbench.metric import Metric
+from aidbench.metrics.auroc import Auroc
+from aidbench.metrics.bypass import Bypass
+from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.macro_f1 import MacroF1
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 
 SCOPE = pl.Enum(["all", "human", "edited", "generated"])  # `all`, or the rows of one `cls`
+# where a task counts on the leaderboard: at a 1% or a 5% cut on its own humans, by the flag
+# rate of its humans or of its AI rows alone, or as humanizer rewrites
+Place = Literal["fpr1", "fpr5", "human", "ai", "humanizer"]
+NEEDS: dict[Place, list[Metric]] = {  # what a task of a place reports, with whatever else
+    "fpr1": [TprAtFpr(fpr=0.01), TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+    "fpr5": [TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+    "human": [Flagged()],
+    "ai": [Flagged()],
+    "humanizer": [Bypass(), Flagged()],
+}
 RESULTS = pl.Schema(
     {
         "scope": SCOPE,
@@ -23,7 +41,21 @@ class Task(BaseModel, frozen=True, arbitrary_types_allowed=True):
     split: str
     lead: Metric  # the main one: the report has a table per lead, a row per task
     metrics: list[Metric]  # the others
+    leaderboard: Place | None  # the columns it counts in; None: in none, it has its board only
     where: pl.Expr = pl.lit(True)  # the rows of the split on the task
+
+    @model_validator(mode="after")
+    def placed(self) -> Self:
+        """A task on the leaderboard reports what its place needs."""
+        if self.leaderboard is not None:
+            reported = {metric.name() for metric in self.reported()}
+            missing = [m.name() for m in NEEDS[self.leaderboard] if m.name() not in reported]
+            if missing:
+                raise ValueError(
+                    f"task {self.name}: on the leaderboard as {self.leaderboard} it must "
+                    f"report {', '.join(missing)}"
+                )
+        return self
 
     def reported(self) -> list[Metric]:
         """The lead, then the other metrics."""

@@ -189,5 +189,6 @@ class DetectRl(Source):
                     MacroF1(),
                     *[DetectRlF1(prefix=prefix) for prefix in ["domain", "llm", "attack"]],
                 ],
+                leaderboard="fpr1",
             )
         ]

@@ -7,6 +7,7 @@ from aidbench.detector import READOUTS
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
+from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.task import RESULTS, Task
 
 COMMON = Right().metadata()
@@ -36,7 +37,8 @@ def readouts(split: pl.DataFrame) -> pl.DataFrame:
 
 
 def task(**fields: object) -> Task:
-    return Task.model_validate({"name": "t", "split": "test", "metrics": []} | fields)
+    plain = {"name": "t", "split": "test", "metrics": [], "leaderboard": None}
+    return Task.model_validate(plain | fields)
 
 
 def test_results_in_the_task_order(rows: pl.DataFrame, readouts: pl.DataFrame) -> None:
@@ -96,3 +98,9 @@ def test_readout_column_of_the_rows(rows: pl.DataFrame, readouts: pl.DataFrame) 
     """A readout column named like a column of the rows is no one's to read."""
     with pytest.raises(ValueError):
         task(lead=Auroc()).evaluate(rows, readouts.with_columns(domain=pl.lit("x")), COMMON)
+
+
+def test_place_without_its_metrics() -> None:
+    """A task on the leaderboard reports what its place counts, or it is no task."""
+    with pytest.raises(ValueError, match="tpr@5%fpr"):
+        task(lead=TprAtFpr(fpr=0.01), metrics=[Auroc(), Flagged()], leaderboard="fpr1")

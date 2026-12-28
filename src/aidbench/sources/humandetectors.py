@@ -119,5 +119,6 @@ class HumanDetectors(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.05),  # 1% of 150 is one text
                 metrics=[Auroc(), Flagged(), MacroF1()],
+                leaderboard="fpr5",
             )
         ]

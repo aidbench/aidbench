@@ -101,12 +101,15 @@ class Persuade(Source):
 
     def tasks(self) -> list[Task]:
         return [
-            Task(name="persuade", split="test", lead=Flagged(), metrics=[]),  # as Pangram counts
+            Task(  # as Pangram counts
+                name="persuade", split="test", lead=Flagged(), metrics=[], leaderboard="human"
+            ),
             Task(
                 name="persuade-test",
                 split="test",
                 lead=Flagged(),
                 metrics=[],
+                leaderboard="human",
                 where=pl.col("condition") == "test",  # the 10,402 GPTZero reports
             ),
         ]

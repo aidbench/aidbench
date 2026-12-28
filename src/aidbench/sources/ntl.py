@@ -91,4 +91,4 @@ class Ntl(Source):
         )
 
     def tasks(self) -> list[Task]:
-        return [Task(name="ntl", split="test", lead=Flagged(), metrics=[])]
+        return [Task(name="ntl", split="test", lead=Flagged(), metrics=[], leaderboard="ai")]

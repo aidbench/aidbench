@@ -25,6 +25,7 @@ from aidbench import (
 from aidbench.metric import NONE
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
+from aidbench.metrics.macro_f1 import MacroF1
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 
 MINE = pl.DataFrame(
@@ -80,9 +81,22 @@ class Length(Metric, frozen=True):
 @pytest.fixture
 def catalog() -> Catalog:
     catalog = Catalog([Toy()])
-    mine = Task(name="mine", split="test", lead=TprAtFpr(fpr=0.01), metrics=[Auroc(), Flagged()])
+    mine = Task(
+        name="mine",
+        split="test",
+        lead=TprAtFpr(fpr=0.01),
+        metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+        leaderboard="fpr1",
+    )
     catalog.add(Local("mine", {"test": MINE}, [mine]))
-    plain = Task(name="toy-plain", split="test", lead=Auroc(), metrics=[Length()], where=PLAIN)
+    plain = Task(
+        name="toy-plain",
+        split="test",
+        lead=Auroc(),
+        metrics=[Length()],
+        leaderboard=None,
+        where=PLAIN,
+    )
     catalog.add_task("toy", plain)
     return catalog
 
@@ -172,3 +186,19 @@ def test_leaderboard_of_results_saved_apart(catalog: Catalog, tmp_path: Path) ->
     with (tmp_path / "leaderboard.md").open("w") as out:
         Markdown(out).write([shared.table()])
     assert "run-1" in (tmp_path / "leaderboard.md").read_text()
+
+
+def test_task_off_the_leaderboard(catalog: Catalog) -> None:
+    """A task without a place has its results, and no column of the leaderboard counts it."""
+    off = Task(
+        name="toy-off",
+        split="test",
+        lead=TprAtFpr(fpr=0.01),
+        metrics=[TprAtFpr(fpr=0.05), Auroc(), Flagged(), MacroF1()],
+        leaderboard=None,
+    )
+    catalog.add_task("toy", off)
+    readouts = Runner(Checkpoint("run-1"), catalog).run(["toy", "toy-off"])
+    results = Report(catalog).results(readouts, ["toy", "toy-off"])
+    assert not results.filter(task="toy-off", metric="tpr@1%fpr").is_empty()
+    assert Leaderboard(results).sets == Leaderboard(results.filter(task="toy")).sets

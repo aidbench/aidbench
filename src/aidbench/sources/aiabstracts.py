@@ -112,5 +112,6 @@ class AiAbstracts(Source):
                 split="test",
                 lead=TprAtFpr(fpr=0.05),  # 1% of 306 is three texts
                 metrics=[Auroc(), Flagged(), MacroF1()],
+                leaderboard="fpr5",
             )
         ]

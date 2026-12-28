@@ -62,6 +62,7 @@ export interface EvalSet {
   name: string;
   split: string;
   lead: string; // the metric that ranks its board
+  leaderboard: string | null; // its place on the leaderboard; null: it counts in no column
   rows: Record<string, number>; // per class, the classes it has
   generators: number | null; // the models of its AI rows; null when the source names none
   board: Sheet; // a row per variant

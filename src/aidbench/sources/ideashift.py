@@ -121,5 +121,6 @@ class IdeaShift(Source):
                     MacroF1(),
                     Spearman(readout="score", target="level"),  # over the generated levels
                 ],
+                leaderboard="fpr5",
             )
         ]

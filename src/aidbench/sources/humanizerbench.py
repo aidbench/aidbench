@@ -117,6 +117,7 @@ class HumanizerBench(Source):
                 split="test",
                 lead=Bypass(),
                 metrics=[Flagged()],
+                leaderboard="humanizer",
                 where=(pl.col("cycle") == CYCLE) & (pl.col("condition") != "source"),
             )
         ]
