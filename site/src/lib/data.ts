@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-/** A table, its cells already the text to show. */
+/** A table, its cells text: a share to four places, anything else as it is shown. */
 export interface Sheet {
   title: string;
   columns: string[];

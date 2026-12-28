@@ -100,16 +100,16 @@ for a past commit), or of a local results folder, a row per variant:
 
 ```
 $ aidb leaderboard results
-                                                              tpr@1%fpr  tpr@1%fpr  flagged  flagged    flagged
- detector           size  tpr@1%fpr      ±  tpr@5%fpr  auroc  generated     edited    human       ai  humanized     f1
- ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- EcoSlop-9B           9B      0.840  0.002      0.909  0.968      0.884      0.741    0.035    0.902      0.722  0.536
- MELD v9.1            1B      0.824  0.004      0.885  0.970      0.875      0.712    0.013    0.850      0.195      —
- Mesmer 9B            9B      0.811  0.016      0.897  0.968      0.852      0.734    0.024    0.914      0.489  0.689
- VibeFlow AI Slop     4B      0.808  0.003      0.902  0.968      0.867      0.698    0.016    0.851      0.361  0.553
+                                                               ±         tpr@1%fpr  tpr@1%fpr  flagged  flagged    flagged
+ detector           size  tpr@1%fpr      ±  tpr@5%fpr  tpr@5%fpr  auroc  generated     edited    human       ai  humanized     f1
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ EcoSlop-9B           9B      0.840  0.002      0.909      0.003  0.968      0.884      0.741    0.035    0.902      0.722  0.536
+ MELD v9.1            1B      0.824  0.004      0.885      0.018  0.970      0.875      0.712    0.013    0.850      0.195      —
+ Mesmer 9B            9B      0.811  0.016      0.897      0.007  0.968      0.852      0.734    0.024    0.914      0.489  0.689
+ VibeFlow AI Slop     4B      0.808  0.003      0.902      0.002  0.968      0.867      0.698    0.016    0.851      0.361  0.553
  ...
- ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- sets                            17                22     22         16         11       28       25          2     22
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ sets                            17                22                22         16         11       28       25          2     22
 ```
 
 A row is named and sized as the code describes its variant (`aidb list` shows the detector and
@@ -123,6 +123,7 @@ last row counts them. A variant without readouts of one of those sets has a dash
   its standard error from the sampling of rows (the humans that set each cut, the AI rows above
   it), not from the choice of sets: variants closer than that are not told apart.
 - `tpr@5%fpr` and `auroc`: on every set with humans and AI, the small ones included.
+  `± tpr@5%fpr` is the standard error of the first, as `±` is of `tpr@1%fpr`.
 - `tpr@1%fpr generated` and `edited`: of one class, on the sets with at least 100 rows of it.
 - `flagged human`, `ai`, `humanized`: the share its own verdict doesn't call human, of the
   humans, of the AI rows, and of the AI rows of the humanizer sets (those that report `bypass`).
@@ -194,8 +195,9 @@ npm --prefix site run build     # site/dist
 npm --prefix site run preview   # http://localhost:4321
 ```
 
-The JSON holds each cell as `aidb` prints it, so a page shows the digits of the terminal: a share
-as a percentage, `0.840` as `84.0%`, by moving its point. The leaderboard tints a cell by its
+The JSON holds each cell as text. A score, an AUROC or an F1, is as `aidb` prints it; a share
+has four places, one more than the terminal, and a page shows it as a percentage to two by
+moving its point: `0.8403` as `84.03%`. The leaderboard tints a cell by its
 rank in its column, blue for the better half and red for the worse.
 
 The `Site` workflow publishes the pages to GitHub Pages on a push to main. An upload to

@@ -4,7 +4,7 @@
    first metric is the one that ranks the board. */
 import Cell from './Cell.astro';
 import Tip from './Tip.astro';
-import { COLUMNS, ERROR, GROUPS, standings, type Shown } from '../lib/board';
+import { COLUMNS, GROUPS, isError, standings, type Shown } from '../lib/board';
 import { NONE, shown } from '../lib/cells';
 import { variantHref, type Sheet } from '../lib/data';
 
@@ -36,7 +36,7 @@ const columns: Column[] = [];
 sheet.columns.slice(1).forEach((name, i) => {
   const at = i + 1;
   const before = columns.at(-1);
-  if (name === ERROR && before) {
+  if (isError(name) && before) {
     before.error = at;
     return;
   }
@@ -141,8 +141,8 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                   ]}
                   style={standing ? `--t: ${Math.abs(standing).toFixed(3)}` : undefined}
                 >
-                  <Cell text={text} column={column.name} />
-                  {error !== NONE && <span class="err">±{shown(error, ERROR).text}</span>}
+                  <Cell text={text} />
+                  {error !== NONE && <span class="err">±{shown(error).text}</span>}
                 </td>
               );
             })}

@@ -1,6 +1,7 @@
 """The website's data: the leaderboard, each variant's report tables and each task's board, in
 one JSON file."""
 
+import re
 from collections.abc import Mapping, Sequence
 from importlib.metadata import version as package_version
 from pathlib import Path
@@ -17,10 +18,15 @@ from aidbench.table import Cell, Table
 from aidbench.task import Task
 
 FILE = "site.json"
+# columns that stay a number: an AUROC, an F1, a correlation or a closeness is not a share of
+# anything
+SCORES = re.compile(r"auroc|f1(_\w+)?|spearman_\w+|1-gap")
+SCORE, SHARE = 3, 4  # the places of a cell: the site tells a share from a score by them
 
 
 class Sheet(BaseModel, frozen=True):
-    """A `Table` as JSON, its cells the text `aidb` prints: the site shows the same digits."""
+    """A `Table` as JSON, its cells text. A score is as `aidb` prints it; a share has four
+    places, one more, and the site shows it as a percentage to two by moving its point."""
 
     title: str
     columns: list[str]
@@ -32,18 +38,21 @@ class Sheet(BaseModel, frozen=True):
 
     @staticmethod
     def of(table: Table) -> Sheet:
+        columns = table.frame.columns
+        places = [SCORE if SCORES.fullmatch(name) else SHARE for name in columns]
         return Sheet(
             title=table.title,
-            columns=table.frame.columns,
-            rows=[Sheet.text(row) for row in table.frame.rows()],
+            columns=columns,
+            rows=[Sheet.text(row, places) for row in table.frame.rows()],
             keys=table.keys,
-            footer=Sheet.text(table.footer),
+            footer=[Formatter.text(cell) for cell in table.footer],  # counts; may be empty
             note=table.note,
         )
 
     @staticmethod
-    def text(cells: Sequence[Cell]) -> list[str]:
-        return [Formatter.text(cell) for cell in cells]
+    def text(cells: Sequence[Cell], places: Sequence[int]) -> list[str]:
+        """The cells of a row, each to the places of its column."""
+        return [Formatter.text(cell, to) for cell, to in zip(cells, places, strict=True)]
 
 
 class Variant(BaseModel, frozen=True):

@@ -15,8 +15,13 @@ export interface Shown {
   about: string;
 }
 
-/** The standard error of the column before it: shown in that column's cells. */
-export const ERROR = '±';
+const ERROR = '±';
+
+/** Whether a column is the standard error of the one before it, shown in that column's cells:
+    `±`, and `± <metric>` for another of the table, a table's names being unique. */
+export function isError(name: string): boolean {
+  return name === ERROR || name.startsWith(`${ERROR} `);
+}
 
 const TPR = 'TPR';
 const CLASS = 'by class';
@@ -45,7 +50,7 @@ export const COLUMNS: Record<string, Shown> = {
     group: TPR,
     about:
       'The same at a looser cut, one that flags 5% of the humans, on every eval set with ' +
-      'humans and AI, the small ones included.',
+      'humans and AI, the small ones included. ± is its standard error, as at 1%.',
   },
   auroc: {
     label: 'AUROC',

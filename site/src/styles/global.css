@@ -443,11 +443,17 @@ thead .group {
   padding-left: 24px;
 }
 
-/* the metrics' columns are of one width, set by their titles: a long title is on two lines */
+/* the metrics' columns are of one width, set by their titles: a column shown under its own
+   name, which is long, is on two lines */
 thead .metric {
   box-sizing: content-box; /* the gap before a group is not in it */
   width: 4.5rem;
   white-space: normal;
+}
+
+/* a title that is a label is short: it stays on one line in a narrow window too */
+thead .metric .tip {
+  white-space: nowrap;
 }
 
 /* the metric that ranks the board */

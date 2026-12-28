@@ -2,7 +2,7 @@
 /* A board's detectors by size and by the metric that ranks it: a dot each, linked to its page,
    and a line through the frontier, the detectors that no smaller one outscores. Sizes are on a
    log scale; a detector without a model stands in a column of its own, before the scale. */
-import { COLUMNS, ERROR } from '../lib/board';
+import { COLUMNS, isError } from '../lib/board';
 import { shown, value } from '../lib/cells';
 import { variantHref, type Sheet } from '../lib/data';
 
@@ -15,7 +15,7 @@ interface Point {
   href: string;
   size: number | null; // in parameters; null without a model
   score: number; // of 0..1
-  says: string; // "84.0% at 9B"
+  says: string; // "84.03% at 9B"
   front: boolean; // no smaller detector outscores it
 }
 
@@ -43,15 +43,14 @@ function named(size: number): string {
 const sizes = sheet.columns.indexOf('size');
 // the metric that ranks the board: the first column that is a result
 const lead = sheet.columns.findIndex(
-  (name, i) => i > 0 && name !== ERROR && !COLUMNS[name]?.plain,
+  (name, i) => i > 0 && !isError(name) && !COLUMNS[name]?.plain,
 );
-const metric = sheet.columns[lead];
 
 // a row without a score has no dot
 const points: Point[] = sheet.rows.flatMap((row, i) => {
   const score = value(row[lead]);
   if (score === null) return [];
-  const { text, unit } = shown(row[lead], metric);
+  const { text, unit } = shown(row[lead]);
   const size = parameters(row[sizes]);
   return {
     name: row[0],
