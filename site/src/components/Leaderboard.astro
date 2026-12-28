@@ -1,7 +1,8 @@
 ---
 /* A board, the leaderboard or a task's: a row per detector variant in its place, linked to its
    page, its size, then its metrics, a metric's cell tinted by its rank in its column. The
-   first metric is the one that ranks the board. */
+   first metric is the one that ranks the board. A phone has no room for a column of facts:
+   the stylesheet hides it there and shows the fact under the row's name. */
 import Cell from './Cell.astro';
 import Tip from './Tip.astro';
 import { COLUMNS, GROUPS, isError, standings, type Shown } from '../lib/board';
@@ -47,6 +48,8 @@ sheet.columns.slice(1).forEach((name, i) => {
 });
 // the metric that ranks the board: the first column that is a result
 const lead = columns.find((column) => !column.how?.plain);
+// the facts of a detector, which a phone shows under its name
+const plain = columns.filter((column) => column.how?.plain);
 
 // the header's first row: a title over each run of columns of one group, the others alone
 const top: Head[] = [];
@@ -96,7 +99,7 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                   class:list={[
                     column.gap && 'gap',
                     column === lead && 'sorted',
-                    !column.how?.plain && 'metric',
+                    column.how?.plain ? 'plain' : 'metric',
                   ]}
                   rowspan={row === 0 ? 2 : undefined}
                   scope="col"
@@ -125,6 +128,10 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
             <td class="rank">{i + 1}</td>
             <th class="name" scope="row">
               <a href={variantHref(sheet.keys[i])}>{row[0]}</a>
+              {plain.map(
+                (column) =>
+                  row[column.at] !== NONE && <small class="under">{row[column.at]}</small>,
+              )}
             </th>
             {columns.map((column) => {
               const text = row[column.at];
@@ -134,6 +141,7 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
                 <td
                   class:list={[
                     column.gap && 'gap',
+                    column.how?.plain && 'plain',
                     column === lead && 'main',
                     text === NONE && 'none',
                     standing > 0 && 'better',
@@ -154,12 +162,14 @@ const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]; // the standings t
       sheet.footer.length > 0 && (
         <tfoot>
           <tr>
-            <td />
+            <td class="rank" />
             <th class="name" scope="row">
               {sheet.footer[0]}
             </th>
             {columns.map((column) => (
-              <td class:list={[column.gap && 'gap']}>{sheet.footer[column.at]}</td>
+              <td class:list={[column.gap && 'gap', column.how?.plain && 'plain']}>
+                {sheet.footer[column.at]}
+              </td>
             ))}
           </tr>
         </tfoot>
