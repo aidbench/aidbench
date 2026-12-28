@@ -577,6 +577,12 @@ thead .sorted {
   overflow-wrap: anywhere;
 }
 
+/* the mark of a link's host, on the text's line */
+.facts .host {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
 /* ---------- the frontier: a board's detectors by size and score ---------- */
 
 .frontier {

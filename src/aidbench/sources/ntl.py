@@ -7,6 +7,7 @@ import zipfile
 import polars as pl
 
 from aidbench.download import Download
+from aidbench.link import Link
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
@@ -41,11 +42,16 @@ class Ntl(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="ntl",
-            description="Answers by 18 models to the prompts every one of them answered",
-            upstream=f"kaggle.com/datasets/{DATASET}",
+            title="Name That LLM Open Pool",
+            description=(
+                "Short AI-written passages by 18 models from six labs, pooled by entrants in "
+                "Kaggle's Name That LLM contest"
+            ),
+            upstream=[f"https://www.kaggle.com/datasets/{DATASET}"],
             revision=str(VERSION),
             license="CC BY-SA 4.0",
             citation=CITATION,
+            links=[Link(kind="site", url="https://www.kaggle.com/competitions/name-that-llm")],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="cc979253567c04377b66e5b74f1a3a347c357823"

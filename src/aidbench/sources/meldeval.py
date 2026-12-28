@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -13,8 +14,8 @@ from aidbench.task import Task
 REPO = "odeveloper/meld-eval"  # an unmodified mirror of anon-review-meld-2026/meld-eval@4c80f0f
 REVISION = "b0c10f3bdf7737aae2b61f6d0332f47c291a1319"
 CITATION = """@misc{li2026meld,
-  title  = {MELD-eval},
-  author = {Li and others},
+  title  = {{MELD}: Multi-Task Equilibrated Learning Detector for {AI}-Generated Text},
+  author = {Li, Chenjun and Wan, Cheng and Chen, Haomiao and Paetzold, Johannes C.},
   year   = {2026},
   eprint = {2605.06903},
   archivePrefix = {arXiv},
@@ -26,11 +27,22 @@ class MeldEval(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="meldeval",
-            description="RAID human seeds and four chat models' texts, clean and under six attacks",
-            upstream=REPO,
+            title="MELD-eval",
+            description=(
+                "RAID-style human texts and four 2026 chat models' texts on the same prompts, "
+                "clean and under six attacks"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="CC BY 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2605.06903",
+                    title="Li et al., 2026",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

@@ -6,6 +6,7 @@ import json
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -48,11 +49,22 @@ class HumanDetectors(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="humandetectors",
-            description="150 human articles and 150 generated in five setups, with expert votes",
-            upstream=f"github.com/{REPO}",
+            title="Human Detectors",
+            description=(
+                "300 English nonfiction articles, half human, half from GPT-4o, Claude and "
+                "o1-pro, some disguised"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
             license="MIT",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://aclanthology.org/2025.acl-long.267/",
+                    title="Russell et al., ACL 2025",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.bypass import Bypass
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
@@ -31,11 +32,22 @@ class AiHumanizerBench(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="aihumanizerbench",
-            description="Monthly AI texts and each humanizer's rewrite of them",
-            upstream=REPO,
+            title="AI Humanizer Benchmark",
+            description=(
+                "Monthly AI-written texts and their rewrites by commercial humanizer tools, from "
+                "the team behind UndetectedGPT"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="CC BY 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="code",
+                    url="https://github.com/AIHumanizerBenchmark/AIHumanizerBenchmark",
+                ),
+                Link(kind="site", url="https://aihumanizerbenchmark.com"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

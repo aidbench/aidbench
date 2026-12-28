@@ -5,6 +5,7 @@ from typing import cast
 import polars as pl
 from datasets import load_dataset
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -17,12 +18,15 @@ REPO = "pangram/editlens_iclr"
 REVISION = "34ac1ade5a814c4cea098ef70328d92880d1f1c0"  # the published tables'; later ones drop rows
 TASKS = {"editlens": "test", "editlens-enron": "test_enron", "editlens-llama": "test_llama"}
 TEXT_TYPE = {"human_written": "human", "ai_edited": "edited", "ai_generated": "generated"}
-CITATION = """@inproceedings{pangram2026editlens,
-  title     = {EditLens},
-  author    = {{Pangram Labs}},
+CITATION = """@inproceedings{thai2026editlens,
+  title     = {{EditLens}: Quantifying the Extent of {AI} Editing in Text},
+  author    = {Thai, Katherine and Emi, Bradley and Masrour, Elyas and Iyyer, Mohit},
   booktitle = {International Conference on Learning Representations (ICLR)},
+  pages     = {122997--123024},
   year      = {2026},
-  url       = {https://huggingface.co/datasets/pangram/editlens_iclr}
+  eprint    = {2510.03154},
+  archivePrefix = {arXiv},
+  url       = {https://arxiv.org/abs/2510.03154}
 }"""
 OWN = pl.Schema(
     {
@@ -37,11 +41,23 @@ class EditLens(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="editlens",
-            description="Human, AI-edited and AI-generated texts; Enron and Llama held out",
-            upstream=REPO,
+            title="EditLens",
+            description=(
+                "Human, AI-edited and AI-generated English texts, each labelled with how much AI "
+                "changed it"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="CC BY-NC-SA 4.0, gated: build it with your own access",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://proceedings.iclr.cc/paper_files/paper/2026/hash/c7d936e696f57468b6b80a7b1463178c-Abstract-Conference.html",
+                    title="Thai et al., ICLR 2026",
+                ),
+                Link(kind="code", url="https://github.com/pangramlabs/EditLens"),
+            ],
             splits=list(TASKS.values()),
             snapshot=None,  # never republished
         )

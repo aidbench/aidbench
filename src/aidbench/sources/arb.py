@@ -5,6 +5,7 @@ import logging
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -27,7 +28,7 @@ MIN_WORDS = 50  # under it: refusals and broken generations, 0.6% of the generat
 CITATION = """@misc{perrone2026arb,
   title  = {{ARB}: A Matched Authorship-Rewriting Benchmark Dataset for {AI}-Text Detector
             Evaluation},
-  author = {Perrone and Romano},
+  author = {Perrone, Gaetano and Romano, Simon Pietro},
   year   = {2026},
   eprint = {2607.29539},
   archivePrefix = {arXiv},
@@ -40,11 +41,23 @@ class Arb(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="arb",
-            description="1,800 XSum, WritingPrompts and OpenWebText texts, four models' rewrites",
-            upstream=REPO,
+            title="ARB",
+            description=(
+                "Human texts matched with four open models' generations on their topics and "
+                "rewrites of both"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="Apache-2.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2607.29539",
+                    title="Perrone & Romano, 2026",
+                ),
+                Link(kind="code", url="https://github.com/giper45/arb-dataset"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="588cb237c0598d7d412417d7e15004750fa0b5f3"

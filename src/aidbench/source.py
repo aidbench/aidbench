@@ -9,6 +9,7 @@ from huggingface_hub import hf_hub_download
 from pydantic import BaseModel
 
 from aidbench.errors import AidbError
+from aidbench.link import Link
 from aidbench.schema import Schema
 from aidbench.task import Task
 
@@ -23,12 +24,14 @@ class Snapshot(BaseModel, frozen=True):
 
 
 class SourceMeta(BaseModel, frozen=True):
-    name: str
-    description: str = ""
-    upstream: str = ""  # where `build` downloads from
+    name: str  # the key: in a sample id, a task's source, a command
+    title: str = ""  # as its authors spell it: "APT-Eval"; empty: a page shows `name`
+    description: str = ""  # one line
+    upstream: list[str] = []  # the addresses `build` downloads from
     revision: str | None = None  # the upstream revision `build` pins
     license: str = ""
     citation: str = ""
+    links: list[Link] = []  # its papers, code and project site
     splits: list[str]
     snapshot: Snapshot | None = None  # loaded from there when set; otherwise users build it
 
@@ -69,7 +72,7 @@ class Source(ABC):
         meta = self.meta()
         self.check(split)
         pinned = f"@{meta.revision[:7]}" if meta.revision else ""
-        origin = f" from {meta.upstream}{pinned}" if meta.upstream else ""
+        origin = f" from {', '.join(meta.upstream)}{pinned}" if meta.upstream else ""
         log.info(f"{meta.name}/{split}: building{origin}")
         return Schema.rows(self.build(split), self.columns())
 

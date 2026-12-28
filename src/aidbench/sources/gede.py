@@ -9,6 +9,7 @@ from pathlib import Path
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -42,10 +43,12 @@ COHORT = {  # contribution level -> cohort of the Pangram 4 report's Table 21
 CLASS = {"human": "human", "improve-human": "edited", "rewrite-human": "edited"}  # else generated
 TABLE_21 = ["human", "fully_generated", "improved_human", "humanized"]
 CITATION = """@misc{gehring2025gede,
-  title  = {GEDE},
+  title  = {Limits of {LLM} Text Detectors in Education},
   author = {Gehring, Lukas and Paa{\\ss}en, Benjamin},
   year   = {2025},
-  url    = {https://github.com/lukasgehring/Assessing-LLM-Text-Detection-in-Educational-Contexts}
+  eprint = {2508.08096},
+  archivePrefix = {arXiv},
+  url    = {https://arxiv.org/abs/2508.08096}
 }"""
 
 
@@ -53,11 +56,22 @@ class Gede(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="gede",
-            description="Student essays from three corpora and LLM essays by contribution level",
-            upstream=f"github.com/{REPO}",
+            title="GEDE",
+            description=(
+                "Student essays with GPT-4o-mini and Llama-3.3 essays at graded levels of "
+                "student contribution"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
-            license="CC BY-NC-SA",
+            license="CC BY-NC-SA 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://arxiv.org/abs/2508.08096",
+                    title="Gehring & Paaßen, 2025",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

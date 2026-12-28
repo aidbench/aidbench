@@ -12,7 +12,7 @@ from aidbench.metrics.spearman import Spearman
 from aidbench.metrics.tpr_at_fpr import TprAtFpr
 from aidbench.schema import Schema
 from aidbench.source import Snapshot, Source, SourceMeta
-from aidbench.sources.wildoutlines import CITATION, WildOutlines
+from aidbench.sources.wildoutlines import CITATION, LICENSE, LINKS, WildOutlines
 from aidbench.task import Task
 
 REPO = "rishanthrajendhran/IdeaShift"
@@ -41,11 +41,16 @@ class IdeaShift(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="ideashift",
-            description="500 web pages and six GPT-5.6 documents each, from type to full outline",
-            upstream=REPO,
+            title="IdeaShift",
+            description=(
+                "500 web pages and six GPT-5.6 documents for each, written from prompts that give "
+                "more of the page's plan"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
-            license="CC BY-NC-SA 4.0",
+            license=LICENSE,
             citation=CITATION,
+            links=LINKS,
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="588cb237c0598d7d412417d7e15004750fa0b5f3"

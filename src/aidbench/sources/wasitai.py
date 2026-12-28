@@ -5,6 +5,7 @@ from typing import cast
 import polars as pl
 from datasets import load_dataset
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -29,11 +30,26 @@ class WasItAi(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="wasitai",
-            description="Texts from 66 generators and 7 humanizers with three vendors' verdicts",
-            upstream=REPO,
+            title="WasItAIGenerated AI-Text Detector Benchmark (September 2026)",
+            description=(
+                "Human, AI and humanized texts from a detector vendor, with ZeroGPT, Pangram and "
+                "GPTZero verdicts"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="per row, see the license column",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="report",
+                    url="https://www.wasitaigenerated.com/research/ai-detector-benchmark-pangram-gptzero-zerogpt-tropa-3-2026",
+                    title="WasItAIGenerated, 2026",
+                ),
+                Link(
+                    kind="code",
+                    url="https://github.com/wasitaigenerated/ai-text-detection-benchmark",
+                ),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="5ee5042b5aa79fdfd8a8681d69300f0b70d34749"

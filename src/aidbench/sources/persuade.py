@@ -8,6 +8,7 @@ import polars as pl
 
 from aidbench.download import Download
 from aidbench.errors import AidbError
+from aidbench.link import Link
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
@@ -38,11 +39,23 @@ class Persuade(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="persuade",
-            description="25,996 argumentative essays by US students of grades 6 to 12",
-            upstream="github.com/scrosseye/persuade_corpus_2.0 (Google Drive files)",
+            title="PERSUADE 2.0",
+            description=(
+                "25,996 human-written argumentative essays by US students in grades 6 to 12, for "
+                "false positives"
+            ),
+            # the repo's README links the files, which are on Google Drive
+            upstream=["https://github.com/scrosseye/persuade_corpus_2.0"],
             revision=None,  # Drive has no revisions: each file is pinned by its sha256
             license="CC BY 4.0",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://doi.org/10.1016/j.asw.2024.100865",
+                    title="Crossley et al., Assessing Writing 2024",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="cc979253567c04377b66e5b74f1a3a347c357823"

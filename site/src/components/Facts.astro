@@ -1,6 +1,7 @@
 ---
 /* What a page says of its subject: a name and a text per line, the text linked when it has
-   somewhere to lead. */
+   somewhere to lead, after the mark of the host it leads to. */
+import HostIcon from './HostIcon.astro';
 import type { Fact } from '../lib/facts';
 
 interface Props {
@@ -15,7 +16,16 @@ const { facts } = Astro.props;
     facts.map((fact) => (
       <div>
         <dt>{fact.name}</dt>
-        <dd>{fact.href ? <a href={fact.href}>{fact.text}</a> : fact.text}</dd>
+        <dd>
+          {fact.href ? (
+            <a href={fact.href}>
+              <HostIcon href={fact.href} />
+              {fact.text}
+            </a>
+          ) : (
+            fact.text
+          )}
+        </dd>
       </div>
     ))
   }

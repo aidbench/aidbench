@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.flagged import Flagged
 from aidbench.source import Snapshot, Source, SourceMeta
 from aidbench.task import Task
@@ -17,11 +18,16 @@ GENERATORS = {  # column -> model, as the card names them
     "story_claude": "claude-sonnet-4.6",
 }
 MIN_WORDS = 50  # as IdeaLens counts them
-CITATION = """@misc{russell2026storyscope,
-  title  = {StoryScope},
-  author = {Russell and others},
-  year   = {2026},
-  url    = {https://huggingface.co/datasets/jjrussell10/storyscope}
+CITATION = """@inproceedings{russell2026storyscope,
+  title     = {{StoryScope}: Investigating idiosyncrasies in {AI} fiction},
+  author    = {Russell, Jenna and Rajendhran, Rishanth and Pham, Chau Minh and Iyyer, Mohit and
+               Wieting, John},
+  booktitle = {Conference on Language Modeling (COLM)},
+  pages     = {17703--17732},
+  year      = {2026},
+  eprint    = {2604.03136},
+  archivePrefix = {arXiv},
+  url       = {https://arxiv.org/abs/2604.03136}
 }"""
 
 
@@ -29,11 +35,23 @@ class StoryScope(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="storyscope",
-            description="Stories by five LLMs from 1,384 prompts; the human stories are withheld",
-            upstream=REPO,
+            title="StoryScope",
+            description=(
+                "Long stories by five LLMs, written from prompts inferred from published short "
+                "fiction; no human texts"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="MIT",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://proceedings.colm.cc/paper_files/paper/2026/hash/afb715947210f5656cbe8917fb8a55ce-Abstract-Conference.html",
+                    title="Russell et al., COLM 2026",
+                ),
+                Link(kind="code", url="https://github.com/jenna-russell/storyscope"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"

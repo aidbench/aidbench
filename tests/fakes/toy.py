@@ -20,7 +20,7 @@ class Toy(Source):
         return SourceMeta(
             name="toy",
             description="tests",
-            upstream="tests",
+            upstream=["tests"],
             revision=None,
             license="Apache-2.0",
             citation="",

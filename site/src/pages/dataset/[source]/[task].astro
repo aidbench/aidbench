@@ -5,7 +5,7 @@ import Layout from '../../../layouts/Layout.astro';
 import Facts from '../../../components/Facts.astro';
 import Leaderboard from '../../../components/Leaderboard.astro';
 import { TASK_COLUMNS } from '../../../lib/board';
-import { datasetHref, href, site, type EvalSet, type Source } from '../../../lib/data';
+import { datasetHref, href, site, titled, type EvalSet, type Source } from '../../../lib/data';
 import { setFacts } from '../../../lib/facts';
 
 export function getStaticPaths() {
@@ -29,7 +29,7 @@ const narrow = set.board.columns.length <= 5;
 
 <Layout title={set.name}>
   <p class="trail">
-    <a href={href('dataset/')}>Datasets</a> / <a href={datasetHref(meta.name)}>{meta.name}</a>
+    <a href={href('dataset/')}>Datasets</a> / <a href={datasetHref(meta.name)}>{titled(meta)}</a>
   </p>
   <h1>{set.name}</h1>
   <p class="lead">{meta.description}</p>

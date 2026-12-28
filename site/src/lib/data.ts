@@ -13,9 +13,9 @@ export interface Sheet {
   note: string;
 }
 
-/** A paper, report, post or repository of a detector. */
+/** A paper, report, post, repository, demo or project site of a detector or a dataset. */
 export interface Link {
-  kind: 'paper' | 'report' | 'blog' | 'code' | 'demo';
+  kind: 'paper' | 'report' | 'blog' | 'code' | 'demo' | 'site';
   url: string;
   title: string; // of a paper, its authors and venue; may be empty
 }
@@ -45,12 +45,14 @@ export interface Variant {
 
 /** A source as the code describes it (aidbench.source.SourceMeta). */
 export interface Source {
-  name: string;
-  description: string;
-  upstream: string; // where it is built from, as the code words it: not always one address
+  name: string; // its key: in a page's path, in an `aidb` command
+  title: string; // as its authors spell it; empty for a source without one
+  description: string; // one line
+  upstream: string[]; // the addresses it is built from
   revision: string | null; // of the upstream
   license: string;
   citation: string; // BibTeX; may be empty
+  links: Link[]; // its papers, code and project site
   splits: string[];
   snapshot: { repo: string; revision: string } | null; // its published build on HF
 }
@@ -121,6 +123,11 @@ export function variantHref(key: string): string {
 /** The board of an eval set, by the key of its rows: `<source>/<task>`. */
 export function evalHref(key: string): string {
   return href(`dataset/${path(key)}/`);
+}
+
+/** A dataset as a page names it: its authors' name for it, or its key without one. */
+export function titled(meta: Source): string {
+  return meta.title || meta.name;
 }
 
 /** The page of a dataset, by its source's name. */

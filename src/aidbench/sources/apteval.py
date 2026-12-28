@@ -3,6 +3,7 @@
 import polars as pl
 from huggingface_hub import hf_hub_download
 
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -40,11 +41,23 @@ class AptEval(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="apteval",
-            description="300 human texts polished by five LLMs to set degrees and percentages",
-            upstream=REPO,
+            title="APT-Eval",
+            description=(
+                "300 pre-LLM human texts and 14,650 versions of them polished by five LLMs at "
+                "set levels"
+            ),
+            upstream=[f"https://huggingface.co/datasets/{REPO}"],
             revision=REVISION,
             license="MIT (HF card); the human texts come from MixSet's sources",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="paper",
+                    url="https://aclanthology.org/2025.findings-acl.1303/",
+                    title="Saha & Feizi, ACL 2025 Findings",
+                ),
+                Link(kind="code", url="https://github.com/ShoumikSaha/ai-polished-text"),
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="798c99ca81b7de709f0784f1c13d8148b64526a0"

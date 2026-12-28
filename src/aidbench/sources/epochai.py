@@ -5,6 +5,7 @@ import io
 import polars as pl
 
 from aidbench.github import GitHub
+from aidbench.link import Link
 from aidbench.metrics.auroc import Auroc
 from aidbench.metrics.flagged import Flagged
 from aidbench.metrics.macro_f1 import MacroF1
@@ -26,12 +27,14 @@ SCORES = {  # vendor -> its score column; Pangram 3.3.2
     "gptzero": "gptzero_p_ai",
     "originality": "originality_ai_score",
 }
-CITATION = """@misc{epochai2026detectors,
-  title  = {{AI} detectors rarely flag human writing, but can be tricked into false negatives},
-  author = {{Epoch AI}},
+CITATION = """@misc{epoch2026aidetectorsfalsenegatives,
+  title  = {{AI} detectors rarely flag human writing, but sometimes miss {AI} text imitating
+            real authors},
+  author = {Lee, Jaeho},
   year   = {2026},
   month  = jul,
-  url    = {https://github.com/jaeholee-brown/ai-text-detectors}
+  howpublished = {Epoch AI Data Insight},
+  url    = {https://epoch.ai/data-insights/ai-detectors-false-negatives}
 }"""
 OWN = pl.Schema(
     {
@@ -45,11 +48,22 @@ class EpochAi(Source):
     def meta(self) -> SourceMeta:
         return SourceMeta(
             name="epochai",
-            description="495 human passages by 99 authors and their imitations by three models",
-            upstream=f"github.com/{REPO}",
+            title="EpochAI",  # ours: the authors give the data no name
+            description=(
+                "500-word passages: pre-ChatGPT blogs, fiction and science, plus plain and "
+                "style-imitation text from 3 models"
+            ),
+            upstream=[f"https://github.com/{REPO}"],
             revision=REF,
             license="none stated",
             citation=CITATION,
+            links=[
+                Link(
+                    kind="report",
+                    url="https://epoch.ai/data-insights/ai-detectors-false-negatives",
+                    title="Lee, Epoch AI 2026",
+                )
+            ],
             splits=["test"],
             snapshot=Snapshot(
                 repo="aidbench/data", revision="8117415eacf850fc6fd8147edf8e03357e4f1390"
