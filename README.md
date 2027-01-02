@@ -35,6 +35,8 @@ Bundled detectors:
 - `meld`: Ettin-1B with a prototype head over every token, a text's score the mean of its top
   tokens';
 - `mesmer`: Qwen3.5 4B and 9B with a document head, a three-way verdict (AI-edited is mixed);
+- `openpangram`: OpenPangram 2B and 0.8B, an open reproduction of Pangram 4 on Qwen3.5 over the text
+  twice, the degree of AI involvement as score and amount, a three-way verdict;
 - `ecoslop`: EcoSlop-9B by [EcoGPT](https://ecogpt.com)
   ([ecogpt/dualdet-v3-9b](https://huggingface.co/ecogpt/dualdet-v3-9b)), Qwen3.5-9B with a LoRA
   and two calibrated heads, a three-way verdict;
