@@ -24,7 +24,6 @@ Bundled detectors:
   - `desklib`: DeBERTa-v3-large trained on RAID, a mean-pooling head;
 - sequence classifiers with a score of their own, not P(AI):
   - `mage`: Longformer-base (Li et al., ACL 2024), after its own text cleanup;
-  - `gpttrace`: Ettin-1B, the AI-minus-human logit margin;
   - `editlens`: RoBERTa-large and a QLoRA adapter on Llama-3.2-3B (Pangram, ICLR 2026), the
     expected bucket of AI editing as score and amount, no verdict;
   - `paratrace`: Qwen3-4B over overlapping windows, the expected AI share as score and amount;
