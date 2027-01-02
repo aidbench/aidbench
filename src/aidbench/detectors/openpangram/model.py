@@ -1,5 +1,5 @@
 """OpenPangram's model, `Qwen3_5ForTextDetection` of its `qwen35_detection.py` rebuilt from plain
-transformers modules, so no remote code runs: a Qwen3.5-0.8B text tower and five linear heads,
+transformers modules, so no remote code runs: a Qwen3.5 text tower and five linear heads,
 read at `repeat2=True`: the token head on the second copy, the others on the second copy's mean
 state."""
 
