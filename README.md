@@ -30,6 +30,8 @@ Bundled detectors:
   - `paratrace`: Qwen3-4B over overlapping windows, the expected AI share as score and amount;
   - `voi`: voi-slop-detect 4B and 380M (Voight-Kampff Labs, public older releases), the
     fraction of words a model changed as score and amount, a three-way verdict from its bands;
+- `wizard_boxer`: ModernBERT-base over 300-word windows (Ben Recht's open take on Pangram's recipe),
+  P(AI) of a text's second highest window, the highest of one or two;
 - `meld`: Ettin-1B with a prototype head over every token, a text's score the mean of its top
   tokens';
 - `mesmer`: Qwen3.5 4B and 9B with a document head, a three-way verdict (AI-edited is mixed);
